@@ -12,5 +12,12 @@ struct Mak8rMailApp: App {
         }
         .defaultSize(width: 1240, height: 780)
         .commands { MailCommands(app: app) }
+
+        WindowGroup("Uusi viesti", id: "compose", for: UUID.self) { $draftID in
+            ComposeWindow(draftID: draftID)
+                .environment(app)
+        }
+        .defaultSize(width: 680, height: 560)
+        .restorationBehavior(.disabled)
     }
 }

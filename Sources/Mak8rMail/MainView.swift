@@ -54,6 +54,8 @@ struct MainView: View {
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
+    @State private var leftoverDrafts = 0
+    @State private var askRestore = false
 
     var body: some View {
         Group {
@@ -68,6 +70,17 @@ struct RootView: View {
         .onAppear {
             app.openComposeWindow = { id in openWindow(id: "compose", value: id) }
             KeyboardMonitor.shared.install(app)
+        }
+        .onChange(of: app.phase) { _, phase in
+            guard phase == .ready else { return }
+            leftoverDrafts = app.unsentDrafts.count
+            askRestore = leftoverDrafts > 0
+        }
+        .alert(leftoverDrafts == 1 ? "Sinulla on 1 tallentamaton luonnos" : "Sinulla on \(leftoverDrafts) tallentamatonta luonnosta", isPresented: $askRestore) {
+            Button("Palauta") { app.restoreDrafts() }
+            Button("Hylkää", role: .destructive) { app.discardUnsentDrafts() }
+        } message: {
+            Text("Ne jäivät kesken edellisellä kerralla.")
         }
     }
 }
