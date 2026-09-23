@@ -53,6 +53,7 @@ struct MainView: View {
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -63,5 +64,10 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 560)
+        .background(WindowAccessor { app.mainWindow = $0 })
+        .onAppear {
+            app.openComposeWindow = { id in openWindow(id: "compose", value: id) }
+            KeyboardMonitor.shared.install(app)
+        }
     }
 }

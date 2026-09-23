@@ -11,5 +11,6 @@ struct Mak8rMailApp: App {
                 .environment(app)
         }
         .defaultSize(width: 1240, height: 780)
+        .commands { MailCommands(app: app) }
     }
 }

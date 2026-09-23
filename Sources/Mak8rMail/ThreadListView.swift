@@ -2,7 +2,9 @@ import MailCore
 import SwiftUI
 
 struct ThreadListView: View {
+    @Environment(AppModel.self) private var app
     let store: MailStore
+    @FocusState private var focused: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -21,6 +23,8 @@ struct ThreadListView: View {
                 }
             }
             .listStyle(.inset)
+            .focused($focused)
+            .onChange(of: app.listFocusRequest) { focused = true }
             .overlay {
                 if store.threads.isEmpty {
                     if store.isLoading {

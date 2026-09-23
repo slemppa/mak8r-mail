@@ -8,6 +8,7 @@ struct ThreadWebView: NSViewRepresentable {
     let allowRemoteContent: Bool
     let onAttachment: (ThreadHTML.AttachmentAction) -> Void
     let onMailto: (String) -> Void
+    var focusRequest = 0
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -27,6 +28,10 @@ struct ThreadWebView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.onAttachment = onAttachment
         coordinator.onMailto = onMailto
+        if coordinator.focusRequest != focusRequest {
+            coordinator.focusRequest = focusRequest
+            webView.window?.makeFirstResponder(webView)
+        }
         guard coordinator.loadedHTML != html || coordinator.loadedRemote != allowRemoteContent else { return }
         coordinator.loadedHTML = html
         coordinator.loadedRemote = allowRemoteContent
@@ -45,6 +50,7 @@ struct ThreadWebView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var loadedHTML: String?
         var loadedRemote = false
+        var focusRequest = 0
         var onAttachment: (ThreadHTML.AttachmentAction) -> Void = { _ in }
         var onMailto: (String) -> Void = { _ in }
 

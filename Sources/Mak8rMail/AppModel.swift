@@ -24,7 +24,12 @@ final class AppModel {
     var searchFocusRequest = 0
     /// Drafts opened in compose windows, keyed by draft id.
     var openDrafts: [UUID: Draft] = [:]
-    var pendingComposeRequest: UUID?
+    /// Incremented to move keyboard focus to the thread list / reading pane.
+    var listFocusRequest = 0
+    var detailFocusRequest = 0
+    /// Set by the main window so shortcuts can open compose windows.
+    @ObservationIgnored var openComposeWindow: ((UUID) -> Void)?
+    @ObservationIgnored weak var mainWindow: NSWindow?
 
     @ObservationIgnored private var auth: GoogleAuth?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
@@ -122,6 +127,34 @@ final class AppModel {
         if store.needsSignIn {
             await signOut(message: "Kirjautuminen on vanhentunut. Kirjaudu uudelleen.")
         }
+    }
+
+    // MARK: - Commands
+
+    func perform(_ command: MailCommand) async {
+        guard let store else { return }
+        switch command {
+        case .next: await store.selectNext()
+        case .previous: await store.selectPrevious()
+        case .open:
+            if store.selectedThreadID == nil { await store.selectNext() } else { detailFocusRequest += 1 }
+        case .back: listFocusRequest += 1
+        case .archive: await store.archive()
+        case .star: await store.toggleStar()
+        case .trash: await store.trash()
+        case .markUnread: await store.markUnread()
+        case .reply: openCompose(.reply)
+        case .replyAll: openCompose(.replyAll)
+        case .forward: openCompose(.forward)
+        case .compose: openCompose(.new)
+        case .search: searchFocusRequest += 1
+        case .undo: await store.undo()
+        }
+    }
+
+    func openCompose(_ kind: ComposeKind) {
+        guard let draft = draft(for: kind) else { return }
+        openComposeWindow?(compose(draft))
     }
 
     // MARK: - Compose

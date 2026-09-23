@@ -1,0 +1,38 @@
+import AppKit
+import MailCore
+
+/// Routes single-key shortcuts in the main window to the app, unless the user is typing.
+@MainActor
+final class KeyboardMonitor {
+    static let shared = KeyboardMonitor()
+    private var token: Any?
+
+    func install(_ app: AppModel) {
+        guard token == nil else { return }
+        token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak app] event in
+            guard let app, Self.isMainWindowKey(app), !Self.isEditingText() else { return event }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let characters = event.keyCode == 36 ? "\r" : event.keyCode == 53 ? "\u{1b}" : (event.characters ?? "")
+            guard let command = ShortcutMap.command(
+                for: characters,
+                command: flags.contains(.command),
+                control: flags.contains(.control),
+                option: flags.contains(.option)
+            ) else { return event }
+            guard app.phase == .ready else { return event }
+            Task { await app.perform(command) }
+            return nil
+        }
+    }
+
+    private static func isMainWindowKey(_ app: AppModel) -> Bool {
+        guard let window = NSApp.keyWindow, window.attachedSheet == nil else { return false }
+        return window === app.mainWindow
+    }
+
+    private static func isEditingText() -> Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        if let textView = responder as? NSTextView { return textView.isEditable }
+        return responder is NSTextField
+    }
+}

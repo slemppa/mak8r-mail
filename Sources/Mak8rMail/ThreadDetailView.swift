@@ -19,7 +19,8 @@ struct ThreadDetailView: View {
                     },
                     onMailto: { address in
                         openWindow(id: "compose", value: app.compose(Draft(to: address)))
-                    }
+                    },
+                    focusRequest: app.detailFocusRequest
                 )
                 Divider()
                 actionBar
@@ -73,9 +74,7 @@ struct ThreadDetailView: View {
 
     private func composeButton(_ title: String, key: String, icon: String, kind: ComposeKind) -> some View {
         Button {
-            if let draft = app.draft(for: kind) {
-                openWindow(id: "compose", value: app.compose(draft))
-            }
+            app.openCompose(kind)
         } label: {
             Label(title, systemImage: icon)
         }
