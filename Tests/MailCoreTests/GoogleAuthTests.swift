@@ -115,6 +115,15 @@ import Testing
         #expect(counter.count == 1)
     }
 
+    @Test func cancellingSignInStopsWaiting() async throws {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        let opened = Counter()
+        let task = Task { try await auth.signIn(open: { _ in opened.increment() }) }
+        while opened.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func signOutClears() async {
         let store = MemoryTokenStore(tokens(expiresIn: 600))
         let auth = GoogleAuth(config: config, store: store, transport: StubTransport { _ in (500, Data()) })

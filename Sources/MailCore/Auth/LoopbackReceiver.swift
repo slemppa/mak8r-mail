@@ -8,6 +8,7 @@ public final class LoopbackReceiver: Sendable {
         var listener: NWListener?
         var result: Result<[String: String], Error>?
         var waiter: CheckedContinuation<[String: String], Error>?
+        var stopped = false
     }
 
     private let state = Mutex(State())
@@ -48,6 +49,7 @@ public final class LoopbackReceiver: Sendable {
         try await withCheckedThrowingContinuation { continuation in
             let ready: Result<[String: String], Error>? = state.withLock { s in
                 if let r = s.result { return r }
+                if s.stopped { return .failure(CancellationError()) }
                 s.waiter = continuation
                 return nil
             }
@@ -57,7 +59,7 @@ public final class LoopbackReceiver: Sendable {
 
     public func stop() {
         let (listener, waiter) = state.withLock { s -> (NWListener?, CheckedContinuation<[String: String], Error>?) in
-            defer { s.listener = nil; s.waiter = nil }
+            defer { s.listener = nil; s.waiter = nil; s.stopped = true }
             return (s.listener, s.waiter)
         }
         listener?.cancel()

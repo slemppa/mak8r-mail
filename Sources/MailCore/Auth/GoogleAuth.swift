@@ -82,7 +82,11 @@ public actor GoogleAuth: AccessTokenProvider {
         let state = UUID().uuidString
         let redirectURI = "http://127.0.0.1:\(port)"
         await open(authorizationURL(redirectURI: redirectURI, state: state, challenge: PKCE.challenge(for: verifier)))
-        let params = try await receiver.waitForCallback()
+        let params = try await withTaskCancellationHandler {
+            try await receiver.waitForCallback()
+        } onCancel: {
+            receiver.stop()
+        }
         guard params["state"] == state else { throw AuthError.stateMismatch }
         if let error = params["error"] { throw AuthError.denied(error) }
         guard let code = params["code"] else { throw AuthError.badResponse }
