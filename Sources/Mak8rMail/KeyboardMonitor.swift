@@ -1,5 +1,6 @@
 import AppKit
 import MailCore
+import WebKit
 
 /// Routes single-key shortcuts in the main window to the app, unless the user is typing.
 @MainActor
@@ -12,7 +13,15 @@ final class KeyboardMonitor {
         token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak app] event in
             guard let app, Self.isMainWindowKey(app), !Self.isEditingText() else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            let characters = event.keyCode == 36 ? "\r" : event.keyCode == 53 ? "\u{1b}" : (event.characters ?? "")
+            // Arrow keys move through the list, except while the reading pane has focus (they scroll it).
+            let readingFocused = NSApp.keyWindow?.firstResponder is WKWebView
+            let characters: String = switch event.keyCode {
+            case 36, 76: "\r"
+            case 53: "\u{1b}"
+            case 125 where !readingFocused: "j"
+            case 126 where !readingFocused: "k"
+            default: event.characters ?? ""
+            }
             guard let command = ShortcutMap.command(
                 for: characters,
                 command: flags.contains(.command),

@@ -1,30 +1,82 @@
 import MailCore
 import SwiftUI
 
+/// Full-width, Notion Mail-style list: date groups, one line per thread, side peek on the right.
 struct ThreadListView: View {
     @Environment(AppModel.self) private var app
     let store: MailStore
-    @FocusState private var focused: Bool
+    @AppStorage("peekFraction") private var peekFraction = 0.55
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List(selection: selection) {
-                ForEach(store.threads) { thread in
-                    ThreadRow(thread: thread)
-                        .tag(thread.id)
-                        .onAppear {
-                            if thread.id == store.threads.last?.id, store.canLoadMore {
-                                Task { await store.loadMore() }
-                            }
-                        }
-                }
-                if store.isLoading, !store.threads.isEmpty {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+        GeometryReader { geo in
+            ZStack(alignment: .trailing) {
+                list
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if store.isPeekOpen {
+                    PeekView(store: store, width: peekWidth(total: geo.size.width)) { newWidth in
+                        peekFraction = min(0.85, max(0.35, newWidth / geo.size.width))
+                    }
+                    .transition(.move(edge: .trailing))
                 }
             }
-            .listStyle(.inset)
-            .focused($focused)
-            .onChange(of: app.listFocusRequest) { focused = true }
+            .animation(.easeOut(duration: 0.18), value: store.isPeekOpen)
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Text(store.activeTitle)
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.leading, 12)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
+            ToolbarItem {
+                if store.isLoading {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button {
+                        Task { await app.refreshNow() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .help("Päivitä (⌘R)")
+                }
+            }
+        }
+    }
+
+    private func peekWidth(total: CGFloat) -> CGFloat {
+        max(420, total * peekFraction)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
+                    let groups = ThreadGrouping.groups(store.threads)
+                    ForEach(groups) { group in
+                        Text(group.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, group.id == groups.first?.id ? 4 : 22)
+                            .padding(.bottom, 8)
+                            .padding(.horizontal, 12)
+                        Divider().padding(.horizontal, 12)
+                        ForEach(group.threads) { thread in
+                            ThreadRow(thread: thread, selected: thread.id == store.selectedThreadID)
+                                .id(thread.id)
+                                .onTapGesture { Task { await store.select(threadID: thread.id) } }
+                                .onAppear {
+                                    if thread.id == store.threads.last?.id, store.canLoadMore {
+                                        Task { await store.loadMore() }
+                                    }
+                                }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 40)
+            }
             .overlay {
                 if store.threads.isEmpty {
                     if store.isLoading {
@@ -35,61 +87,55 @@ struct ThreadListView: View {
                 }
             }
             .onChange(of: store.selectedThreadID) { _, id in
-                if let id { withAnimation(.easeOut(duration: 0.1)) { proxy.scrollTo(id) } }
+                if let id { proxy.scrollTo(id) }
             }
         }
-    }
-
-    private var selection: Binding<String?> {
-        Binding(
-            get: { store.selectedThreadID },
-            set: { id in
-                guard id != store.selectedThreadID else { return }
-                Task { await store.select(threadID: id) }
-            }
-        )
     }
 }
 
 struct ThreadRow: View {
     let thread: ThreadSummary
+    let selected: Bool
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(thread.isUnread ? Color.accentColor : .clear)
-                    .frame(width: 7, height: 7)
+        HStack(spacing: 12) {
+            Circle()
+                .fill(thread.isUnread ? Color.accentColor : .clear)
+                .frame(width: 6, height: 6)
+            HStack(spacing: 5) {
                 Text(thread.sender)
                     .fontWeight(thread.isUnread ? .semibold : .regular)
                     .lineLimit(1)
                 if thread.messageCount > 1 {
-                    Text("\(thread.messageCount)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("\(thread.messageCount)").foregroundStyle(.tertiary)
                 }
-                Spacer(minLength: 4)
-                if thread.hasAttachments {
-                    Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary)
-                }
-                if thread.isStarred {
-                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-                }
-                Text(RelativeDate.format(thread.date))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
+            .frame(width: 210, alignment: .leading)
             Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                .fontWeight(thread.isUnread ? .medium : .regular)
+                .foregroundStyle(thread.isUnread ? .primary : .secondary)
                 .lineLimit(1)
-                .padding(.leading, 13)
-            Text(thread.snippet)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .padding(.leading, 13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if thread.hasAttachments {
+                Image(systemName: "paperclip").foregroundStyle(.tertiary)
+            }
+            if thread.isStarred {
+                Image(systemName: "star.fill").foregroundStyle(.yellow).font(.system(size: 11))
+            }
+            Text(RelativeDate.format(thread.date))
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(width: 52, alignment: .trailing)
         }
-        .padding(.vertical, 5)
+        .font(.system(size: 13))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
+        .background(
+            selected ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .onHover { hovering = $0 }
     }
 }
 

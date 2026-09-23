@@ -8,14 +8,13 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             SidebarView(store: store)
-                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
-        } content: {
-            ThreadListView(store: store)
-                .navigationSplitViewColumnWidth(min: 280, ideal: 360, max: 520)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
         } detail: {
-            ThreadDetailView(store: store)
+            ThreadListView(store: store)
         }
         .navigationTitle(store.activeTitle)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .overlay(alignment: .top) {
             if store.isOffline {
                 Label("Ei yhteyttä – näytetään välimuistissa olevat viestit", systemImage: "wifi.slash")

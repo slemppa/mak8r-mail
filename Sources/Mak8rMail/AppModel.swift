@@ -24,8 +24,7 @@ final class AppModel {
     var searchFocusRequest = 0
     /// Drafts opened in compose windows, keyed by draft id.
     var openDrafts: [UUID: Draft] = [:]
-    /// Incremented to move keyboard focus to the thread list / reading pane.
-    var listFocusRequest = 0
+
     var detailFocusRequest = 0
     /// Set by the main window so shortcuts can open compose windows.
     @ObservationIgnored var openComposeWindow: ((UUID) -> Void)?
@@ -137,8 +136,13 @@ final class AppModel {
         case .next: await store.selectNext()
         case .previous: await store.selectPrevious()
         case .open:
-            if store.selectedThreadID == nil { await store.selectNext() } else { detailFocusRequest += 1 }
-        case .back: listFocusRequest += 1
+            if let id = store.selectedThreadID {
+                if store.isPeekOpen { detailFocusRequest += 1 } else { await store.select(threadID: id) }
+            } else {
+                await store.selectNext()
+            }
+        case .back:
+            if store.isPeekOpen { store.closePeek() }
         case .archive: await store.archive()
         case .star: await store.toggleStar()
         case .trash: await store.trash()
