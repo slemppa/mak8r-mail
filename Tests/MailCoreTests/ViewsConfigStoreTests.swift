@@ -7,15 +7,14 @@ import Testing
         let url = makeTempDir().appendingPathComponent("sub/views.json")
         let store = ViewsConfigStore(fileURL: url)
         let views = store.load()
-        #expect(views.map(\.name) == ["Inbox", "Tärkeät", "Uutiskirjeet", "Tähdellä", "Lähetetyt", "Kaikki"])
+        #expect(views.map(\.name) == ["Inbox", "Tärkeät", "Uutiskirjeet", "Tähdellä"])
         #expect(views.map(\.query) == [
             "in:inbox",
             "in:inbox is:important -category:promotions -category:social",
             "category:promotions OR category:updates",
             "is:starred",
-            "in:sent",
-            "in:anywhere -in:trash -in:spam",
         ])
+        #expect(views.map(\.icon) == ["tray", "exclamationmark.circle", "newspaper", "star"])
         #expect(FileManager.default.fileExists(atPath: url.path))
         #expect(store.load() == views) // stable ids once written
     }
@@ -32,9 +31,43 @@ import Testing
         let url = dir.appendingPathComponent("views.json")
         try Data("{ not json".utf8).write(to: url)
         let views = ViewsConfigStore(fileURL: url).load()
-        #expect(views.count == 6)
+        #expect(views.count == 4)
         let backup = dir.appendingPathComponent("views.json.broken")
         #expect(try String(contentsOf: backup, encoding: .utf8) == "{ not json")
+    }
+
+    @Test func untouchedOldDefaultsAreMigrated() throws {
+        let url = makeTempDir().appendingPathComponent("views.json")
+        let old = [
+            ("Inbox", "in:inbox"),
+            ("Tärkeät", "in:inbox is:important -category:promotions -category:social"),
+            ("Uutiskirjeet", "category:promotions OR category:updates"),
+            ("Tähdellä", "is:starred"),
+            ("Lähetetyt", "in:sent"),
+            ("Kaikki", "in:anywhere -in:trash -in:spam"),
+        ].map { ["id": UUID().uuidString, "name": $0.0, "query": $0.1] }
+        try JSONSerialization.data(withJSONObject: old).write(to: url)
+        let store = ViewsConfigStore(fileURL: url)
+        let views = store.load()
+        #expect(views.map(\.name) == ["Inbox", "Tärkeät", "Uutiskirjeet", "Tähdellä"])
+        #expect(views.map(\.id.uuidString) == old.prefix(4).map { $0["id"]! })
+        #expect(views.first?.icon == "tray")
+        #expect(store.load() == views) // persisted
+    }
+
+    @Test func customisedViewsAreNotMigrated() throws {
+        let url = makeTempDir().appendingPathComponent("views.json")
+        let custom = [["id": UUID().uuidString, "name": "Lähetetyt", "query": "in:sent"]]
+        try JSONSerialization.data(withJSONObject: custom).write(to: url)
+        let views = ViewsConfigStore(fileURL: url).load()
+        #expect(views.map(\.name) == ["Lähetetyt"])
+        #expect(views.first?.icon == nil)
+    }
+
+    @Test func foldersAreFixed() {
+        #expect(MailView.folders.map(\.name) == ["Kaikki", "Lähetetyt", "Luonnokset", "Roskaposti", "Roskakori"])
+        #expect(MailView.folders.map(\.query) == ["in:anywhere -in:trash -in:spam", "in:sent", "in:drafts", "in:spam", "in:trash"])
+        #expect(MailView.folders.map(\.id) == MailView.folders.map(\.id)) // stable across calls
     }
 }
 

@@ -268,7 +268,7 @@ import Testing
     @Test func switchingViewClearsSelection() async {
         let store = await makeStore()
         await store.select(threadID: "a")
-        await store.selectView(store.views[4].id)
+        await store.selectView(MailView.folders[1].id)
         #expect(store.selectedThreadID == nil)
         #expect(store.threads.isEmpty)
     }
@@ -374,5 +374,68 @@ import Testing
         api.update { $0.offline = false }
         await store.refresh()
         #expect(store.me == "sami.kiias@gmail.com")
+    }
+
+    // MARK: - Side peek: highlight vs open
+
+    @Test func highlightDoesNotLoadOrMarkRead() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        store.highlight(threadID: "u")
+        #expect(store.selectedThreadID == "u")
+        #expect(store.isPeekOpen == false)
+        #expect(store.openThread == nil)
+        #expect(store.threads[0].isUnread)
+        #expect(!api.calls.contains("thread u"))
+    }
+
+    @Test func selectOpensPeek() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        #expect(store.isPeekOpen)
+    }
+
+    @Test func closePeekKeepsSelection() async {
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        store.closePeek()
+        #expect(store.isPeekOpen == false)
+        #expect(store.openThread == nil)
+        #expect(store.selectedThreadID == "b")
+    }
+
+    @Test func nextWithPeekClosedOnlyHighlights() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        await store.selectNext()
+        #expect(store.selectedThreadID == "u")
+        #expect(store.isPeekOpen == false)
+        #expect(store.threads[0].isUnread)
+    }
+
+    @Test func nextWithPeekOpenOpensNext() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.selectNext()
+        #expect(store.openThread?.id == "b")
+        #expect(store.isPeekOpen)
+    }
+
+    @Test func archiveWithPeekClosedHighlightsNext() async {
+        let store = await makeStore()
+        store.highlight(threadID: "a")
+        await store.archive()
+        #expect(store.selectedThreadID == "b")
+        #expect(store.isPeekOpen == false)
+        #expect(!api.calls.contains("thread b"))
+    }
+
+    @Test func foldersCanBeSelected() async {
+        api.addThread("s", in: ["in:sent"])
+        let store = await makeStore()
+        await store.selectView(MailView.folders[1].id)
+        #expect(store.activeQuery == "in:sent")
+        #expect(store.activeTitle == "Lähetetyt")
+        #expect(ids(store) == ["s"])
     }
 }

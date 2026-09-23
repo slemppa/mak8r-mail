@@ -37,6 +37,8 @@ public final class MailStore {
     public private(set) var canLoadMore = false
     public private(set) var selectedThreadID: String?
     public private(set) var openThread: MailThread?
+    /// Whether the side peek shows the selected thread. With it closed, j/k only move the highlight.
+    public private(set) var isPeekOpen = false
     public private(set) var unreadCounts: [MailView.ID: Int] = [:]
     public private(set) var isOffline = false
     public private(set) var needsSignIn = false
@@ -50,13 +52,17 @@ public final class MailStore {
         self.activeViewID = views.first?.id
     }
 
+    private var activeView: MailView? {
+        (views + MailView.folders).first { $0.id == activeViewID }
+    }
+
     public var activeQuery: String? {
-        searchQuery ?? views.first { $0.id == activeViewID }?.query
+        searchQuery ?? activeView?.query
     }
 
     public var activeTitle: String {
         if let searchQuery { return "Haku: \(searchQuery)" }
-        return views.first { $0.id == activeViewID }?.name ?? ""
+        return activeView?.name ?? ""
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }
@@ -104,7 +110,7 @@ public final class MailStore {
         let previousQuery = activeQuery
         views = newViews
         persistViews()
-        if searchQuery == nil, !views.contains(where: { $0.id == activeViewID }) {
+        if searchQuery == nil, activeView == nil {
             activeViewID = views.first?.id
         }
         if activeQuery != previousQuery { await reloadList() }
@@ -188,7 +194,7 @@ public final class MailStore {
             if let selected = selectedThreadID {
                 if !threads.contains(where: { $0.id == selected }) {
                     await select(threadID: nil)
-                } else if cache[selected] == nil {
+                } else if isPeekOpen, cache[selected] == nil {
                     await reloadOpenThread(selected)
                 }
             }
@@ -265,6 +271,7 @@ public final class MailStore {
         openGeneration += 1
         let generation = openGeneration
         selectedThreadID = threadID
+        isPeekOpen = threadID != nil
         guard let threadID else {
             openThread = nil
             return
@@ -290,6 +297,28 @@ public final class MailStore {
         }
     }
 
+    /// Moves the highlight without opening the thread or marking it read.
+    public func highlight(threadID: String?) {
+        openGeneration += 1
+        selectedThreadID = threadID
+        openThread = nil
+        isPeekOpen = false
+    }
+
+    public func closePeek() {
+        guard let selected = selectedThreadID else { return }
+        highlight(threadID: selected)
+    }
+
+    /// Opens or highlights depending on whether the peek is open.
+    private func move(to threadID: String?) async {
+        if isPeekOpen, threadID != nil {
+            await select(threadID: threadID)
+        } else {
+            highlight(threadID: threadID)
+        }
+    }
+
     private func reloadOpenThread(_ id: String) async {
         let generation = openGeneration
         guard let thread = try? await api.thread(id: id), generation == openGeneration, selectedThreadID == id else { return }
@@ -300,24 +329,24 @@ public final class MailStore {
     public func selectNext() async {
         guard !threads.isEmpty else { return }
         guard let current = selectedIndex else {
-            await select(threadID: threads[0].id)
+            await move(to: threads[0].id)
             return
         }
         if current + 1 >= threads.count, canLoadMore {
             await loadMore()
         }
         if current + 1 < threads.count {
-            await select(threadID: threads[current + 1].id)
+            await move(to: threads[current + 1].id)
         }
     }
 
     public func selectPrevious() async {
         guard !threads.isEmpty else { return }
         guard let current = selectedIndex else {
-            await select(threadID: threads[0].id)
+            await move(to: threads[0].id)
             return
         }
-        if current > 0 { await select(threadID: threads[current - 1].id) }
+        if current > 0 { await move(to: threads[current - 1].id) }
     }
 
     private var selectedIndex: Int? {
@@ -351,7 +380,7 @@ public final class MailStore {
                 undoStack.append(.archive(summary, index: index, removed: true))
             } catch {
                 insertRow(summary, at: index)
-                await select(threadID: id)
+                await move(to: id)
                 handle(error, toast: "Arkistointi epäonnistui")
             }
         } else {
@@ -377,7 +406,7 @@ public final class MailStore {
             undoStack.append(.trash(summary, index: index))
         } catch {
             insertRow(summary, at: index)
-            await select(threadID: id)
+            await move(to: id)
             handle(error, toast: "Roskakoriin siirto epäonnistui")
         }
     }
@@ -420,11 +449,11 @@ public final class MailStore {
                 } else {
                     applyLabels(summary.id, add: [GmailLabel.inbox], remove: [])
                 }
-                await select(threadID: summary.id)
+                await move(to: summary.id)
             case .trash(let summary, let index):
                 try await api.untrash(threadID: summary.id)
                 insertRow(summary, at: index)
-                await select(threadID: summary.id)
+                await move(to: summary.id)
             case .star(let id, let added):
                 let labels = [GmailLabel.starred]
                 try await api.modify(threadID: id, add: added ? [] : labels, remove: added ? labels : [])
@@ -453,7 +482,7 @@ public final class MailStore {
 
     private func selectAfterRemoval(at index: Int) async {
         let next = index < threads.count ? threads[index] : threads.last
-        await select(threadID: next?.id)
+        if let next { await move(to: next.id) } else { await select(threadID: nil) }
     }
 
     private func applyLabels(_ id: String, add: [String], remove: [String]) {
