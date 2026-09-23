@@ -1,0 +1,5 @@
+Config/Secrets.xcconfig
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
