@@ -45,17 +45,18 @@ public enum MessageBuilder {
 
     public static func build(_ m: OutgoingMessage, boundary: String = "mak8r-\(UUID().uuidString)") -> Data {
         var headers: [String] = []
-        headers.append("From: \(m.from.rfc5322)")
-        if !m.to.isEmpty { headers.append("To: \(list(m.to))") }
-        if !m.cc.isEmpty { headers.append("Cc: \(list(m.cc))") }
-        if !m.bcc.isEmpty { headers.append("Bcc: \(list(m.bcc))") }
-        headers.append("Subject: \(EncodedWords.encode(m.subject))")
-        headers.append("Date: \(rfc2822Date(m.date))")
+        func add(_ name: String, _ value: String) { headers.append("\(name): \(clean(value))") }
+        add("From", m.from.rfc5322)
+        if !m.to.isEmpty { add("To", list(m.to)) }
+        if !m.cc.isEmpty { add("Cc", list(m.cc)) }
+        if !m.bcc.isEmpty { add("Bcc", list(m.bcc)) }
+        add("Subject", EncodedWords.encode(clean(m.subject)))
+        add("Date", rfc2822Date(m.date))
         let domain = m.from.email.split(separator: "@").last.map(String.init) ?? "localhost"
-        headers.append("Message-ID: <\(UUID().uuidString)@\(domain)>")
-        if let inReplyTo = m.inReplyTo { headers.append("In-Reply-To: \(inReplyTo)") }
-        if let references = m.references { headers.append("References: \(references)") }
-        headers.append("MIME-Version: 1.0")
+        add("Message-ID", "<\(UUID().uuidString)@\(domain)>")
+        if let inReplyTo = m.inReplyTo { add("In-Reply-To", inReplyTo) }
+        if let references = m.references { add("References", references) }
+        add("MIME-Version", "1.0")
 
         let textPart = [
             "Content-Type: text/plain; charset=utf-8",
@@ -71,9 +72,9 @@ public enum MessageBuilder {
             headers.append("Content-Type: multipart/mixed; boundary=\"\(boundary)\"")
             var parts = [textPart]
             for a in m.attachments {
-                let name = EncodedWords.encode(a.filename).replacingOccurrences(of: "\"", with: "")
+                let name = EncodedWords.encode(clean(a.filename)).replacingOccurrences(of: "\"", with: "")
                 parts.append([
-                    "Content-Type: \(a.mimeType); name=\"\(name)\"",
+                    "Content-Type: \(clean(a.mimeType)); name=\"\(name)\"",
                     "Content-Disposition: attachment; filename=\"\(name)\"",
                     "Content-Transfer-Encoding: base64",
                     "",
@@ -85,6 +86,12 @@ public enum MessageBuilder {
             out += "--\(boundary)--\r\n"
         }
         return Data(out.utf8)
+    }
+
+    /// Header values come partly from received mail; a CR/LF or other control character there
+    /// would let a sender inject headers (e.g. a hidden Bcc) into our reply.
+    static func clean(_ value: String) -> String {
+        String(value.unicodeScalars.map { $0.value < 0x20 || $0.value == 0x7F ? " " : Character($0) })
     }
 
     private static func list(_ addresses: [MailAddress]) -> String {

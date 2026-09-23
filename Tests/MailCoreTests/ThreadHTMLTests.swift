@@ -39,7 +39,7 @@ import Testing
     @Test func htmlBodyGoesIntoSandboxedSrcdoc() {
         let thread = MailThread(id: "t", messages: [message("1", text: "plain", html: "<p class=\"x\">Hei</p><script>evil()</script>")])
         let html = ThreadHTML.document(for: thread, me: nil)
-        #expect(html.contains("<iframe sandbox=\"allow-same-origin\""))
+        #expect(html.contains("<iframe sandbox=\"allow-same-origin allow-popups allow-top-navigation-by-user-activation\""))
         #expect(!html.contains("allow-scripts"))
         #expect(html.contains("srcdoc=\"&lt;p class=&quot;x&quot;&gt;Hei&lt;/p&gt;"))
         #expect(!html.contains("<p class=\"x\">"))
@@ -66,5 +66,20 @@ import Testing
         m.from = MailAddress(name: "Sami", email: "Me@x.fi")
         let html = ThreadHTML.document(for: MailThread(id: "t", messages: [m]), me: "me@x.fi")
         #expect(html.contains(">Minä<"))
+    }
+
+    @Test func sandboxAllowsLinkPopupsButNotScripts() {
+        let thread = MailThread(id: "t", messages: [message("1", html: "<a href=\"https://x.fi\" target=\"_blank\">x</a>")])
+        let html = ThreadHTML.document(for: thread, me: nil)
+        #expect(html.contains("sandbox=\"allow-same-origin allow-popups allow-top-navigation-by-user-activation\""))
+        #expect(!html.contains("allow-scripts"))
+        #expect(!html.contains("allow-forms"))
+    }
+
+    @Test func linkifyStopsAtEscapedBrackets() {
+        #expect(ThreadHTML.linkify(HTMLText.escape("Unsubscribe: <https://x.com/a>")) ==
+                "Unsubscribe: &lt;<a href=\"https://x.com/a\">https://x.com/a</a>&gt;")
+        #expect(ThreadHTML.linkify(HTMLText.escape("\"https://x.com/q?a=1&b=2\"")) ==
+                "&quot;<a href=\"https://x.com/q?a=1&amp;b=2\">https://x.com/q?a=1&amp;b=2</a>&quot;")
     }
 }

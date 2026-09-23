@@ -56,24 +56,24 @@ struct ThreadWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
-            if let attachment = ThreadHTML.attachmentAction(from: url) {
+            let decision = LinkPolicy.decide(
+                url,
+                isUserClick: action.navigationType == .linkActivated,
+                fromMainFrame: action.sourceFrame.isMainFrame
+            )
+            switch decision {
+            case .allow:
+                return .allow
+            case .cancel:
+                return .cancel
+            case .openInBrowser:
+                NSWorkspace.shared.open(url)
+                return .cancel
+            case .compose(let address):
+                onMailto(address)
+                return .cancel
+            case .attachment(let attachment):
                 onAttachment(attachment)
-                return .cancel
-            }
-            switch url.scheme?.lowercased() {
-            case "about", "data":
-                return .allow
-            case "mailto":
-                onMailto(url.absoluteString.dropFirst("mailto:".count).split(separator: "?").first.map { String($0).removingPercentEncoding ?? String($0) } ?? "")
-                return .cancel
-            case "http", "https":
-                // Only frame content loads pass; user-clicked links open in the default browser.
-                if action.navigationType == .linkActivated || action.targetFrame?.isMainFrame == true {
-                    NSWorkspace.shared.open(url)
-                    return .cancel
-                }
-                return .allow
-            default:
                 return .cancel
             }
         }

@@ -97,4 +97,14 @@ import Testing
         let raw = text(MessageBuilder.build(message()))
         #expect(!raw.replacingOccurrences(of: "\r\n", with: "").contains("\n"))
     }
+
+    @Test func headerValuesCannotInjectNewHeaders() {
+        var m = message(subject: "Re: Hi\r\nBcc: x@evil.com")
+        m.to = [MailAddress(name: "Evil\r\nBcc: y@evil.com", email: "a@b.fi")]
+        m.references = "<a@b>\r\nBcc: z@evil.com"
+        m.attachments = [OutgoingAttachment(filename: "x\r\nBcc: w@evil.com.pdf", mimeType: "application/pdf", data: Data([1]))]
+        let raw = text(MessageBuilder.build(m, boundary: "B"))
+        let lines = raw.components(separatedBy: "\r\n")
+        #expect(lines.filter { $0.hasPrefix("Bcc:") } == ["Bcc: salainen@example.fi"])
+    }
 }

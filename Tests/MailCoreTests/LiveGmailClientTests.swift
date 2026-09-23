@@ -157,4 +157,30 @@ final class FakeTokens: AccessTokenProvider {
         #expect(try await client(transport).unreadEstimate(query: "is:starred") == 3)
         #expect(query(transport.requests[1])["q"] == ["is:starred is:unread"])
     }
+
+    @Test func offlineDuringTokenRefreshMapsToOffline() async {
+        struct OfflineAuth: AccessTokenProvider {
+            func accessToken() async throws -> String { throw URLError(.notConnectedToInternet) }
+            func refreshAfterUnauthorized() async throws -> String { throw URLError(.notConnectedToInternet) }
+        }
+        let client = LiveGmailClient(auth: OfflineAuth(), transport: StubTransport { _ in (200, Data()) },
+                                     retry: RetryPolicy(delays: [], sleep: { _ in }))
+        await #expect(throws: GmailError.offline) { try await client.profileEmail() }
+    }
+
+    @Test func sendIsNotRetriedOnServerError() async {
+        let transport = StubTransport { _ in (502, Data("bad gateway".utf8)) }
+        await #expect(throws: GmailError.self) { try await client(transport).send(raw: Data("x".utf8), threadID: nil) }
+        #expect(transport.requests.count == 1)
+    }
+
+    @Test func sendIsRetriedOnRateLimit() async throws {
+        let calls = Counter()
+        let transport = StubTransport { _ in
+            calls.increment()
+            return calls.count == 1 ? (429, Data()) : (200, json(["id": "x"]))
+        }
+        try await client(transport).send(raw: Data("x".utf8), threadID: nil)
+        #expect(transport.requests.count == 2)
+    }
 }

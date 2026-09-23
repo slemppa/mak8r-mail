@@ -61,7 +61,8 @@ public struct LiveGmailClient: GmailAPI {
         r.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         r.httpBody = body
         r.timeoutInterval = 300
-        _ = try await perform(r)
+        // Gmail may have accepted the message before a 5xx; retrying could send it twice.
+        _ = try await perform(r, retryServerErrors: false)
     }
 
     public func attachmentData(messageID: String, attachmentID: String) async throws -> Data {
@@ -99,10 +100,10 @@ public struct LiveGmailClient: GmailAPI {
         }
     }
 
-    private func perform(_ base: URLRequest) async throws -> Data {
+    private func perform(_ base: URLRequest, retryServerErrors: Bool = true) async throws -> Data {
         var refreshed = false
         var attempt = 0
-        var token = try await auth.accessToken()
+        var token = try await offlineMapped { try await auth.accessToken() }
         while true {
             var r = base
             r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -117,15 +118,23 @@ public struct LiveGmailClient: GmailAPI {
             if (200..<300).contains(status) { return data }
             if status == 401, !refreshed {
                 refreshed = true
-                token = try await auth.refreshAfterUnauthorized()
+                token = try await offlineMapped { try await auth.refreshAfterUnauthorized() }
                 continue
             }
-            if status == 429 || status >= 500, attempt < retry.delays.count {
+            if status == 429 || (status >= 500 && retryServerErrors), attempt < retry.delays.count {
                 try await retry.sleep(retry.delays[attempt])
                 attempt += 1
                 continue
             }
             throw GmailError.http(status, String(decoding: data.prefix(2000), as: UTF8.self))
+        }
+    }
+
+    private func offlineMapped<T>(_ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+            throw GmailError.offline
         }
     }
 

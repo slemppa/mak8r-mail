@@ -41,7 +41,7 @@ public enum ThreadHTML {
 
         let content: String
         if let html = m.htmlBody {
-            content = "<iframe sandbox=\"allow-same-origin\" class=\"html\" scrolling=\"no\" srcdoc=\"\(HTMLText.escape(html))\"></iframe>"
+            content = "<iframe sandbox=\"allow-same-origin allow-popups allow-top-navigation-by-user-activation\" class=\"html\" scrolling=\"no\" srcdoc=\"\(HTMLText.escape(html))\"></iframe>"
         } else {
             content = "<div class=\"text\">\(linkify(HTMLText.escape(m.textBody ?? m.snippet)))</div>"
         }
@@ -63,7 +63,7 @@ public enum ThreadHTML {
     }
 
     static func linkify(_ escaped: String) -> String {
-        escaped.replacing(/https?:\/\/[^\s<>"]+/) { match -> String in
+        escaped.replacing(/https?:\/\/(?:[^\s<>"&]|&amp;)+/) { match -> String in
             var url = String(match.0)
             var trailing = ""
             while let last = url.last, ".,!?;:)".contains(last) {
