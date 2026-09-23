@@ -1,0 +1,84 @@
+# Mak8r Mail
+
+Rauhallinen, oma Gmail-sovellus Macille. Natiivi SwiftUI-sovellus ilman palvelinta
+tai tietokantaa: posti luetaan ja käsitellään suoraan Gmail API:n kautta.
+
+- Kolme palstaa: näkymät, ketjulista, luettava ketju
+- Omat näkymät tallennettuina Gmail-hakuina
+- Gmail-tyyliset pikanäppäimet
+- Etäkuvat ja seurantapikselit estetty oletuksena
+
+Vaatii macOS 26:n ja Xcode 27:n (Swift 6).
+
+## Käyttöönotto
+
+### 1. Google Cloud (kerran, noin 10 min)
+
+1. Avaa [Google Cloud Console](https://console.cloud.google.com/) ja luo uusi
+   projekti, esimerkiksi `mak8r-mail`.
+2. **APIs & Services → Library** → hae *Gmail API* → **Enable**.
+3. **Google Auth Platform** (OAuth consent screen):
+   - **Branding**: sovelluksen nimi `Mak8r Mail` ja oma sähköpostisi.
+   - **Audience**: tyyppi *External*. Paina **Publish app**, jolloin tila on
+     *In production*. Testing-tilassa kirjautuminen vanhenee 7 päivän välein.
+   - **Data access**: lisää scope `https://www.googleapis.com/auth/gmail.modify`.
+4. **Clients → Create client** → tyyppi **Desktop app** → luo. Kopioi client ID
+   ja client secret talteen.
+
+Koska sovellusta ei ole lähetetty Googlen tarkastettavaksi, ensimmäisellä
+kirjautumisella näkyy varoitus vahvistamattomasta sovelluksesta. Valitse
+*Advanced → Go to Mak8r Mail (unsafe)*. Tämä tehdään vain kerran.
+
+### 2. Tunnukset
+
+```sh
+cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig
+```
+
+Täytä tiedostoon `GOOGLE_CLIENT_ID` ja `GOOGLE_CLIENT_SECRET`. Tiedosto on
+`.gitignore`-listalla.
+
+### 3. Käännös ja asennus
+
+```sh
+make test      # ajaa testit
+make run       # kokoaa build/Mak8r Mail.app ja käynnistää sen
+make install   # asentaa /Applications/Mak8r Mail.app
+```
+
+Koodia voi muokata Xcodessa: `open Package.swift`.
+
+Sovellus allekirjoitetaan vain paikallisesti, joten macOS saattaa uuden
+käännöksen jälkeen kysyä kerran lupaa Keychainin käyttöön. Valitse *Always Allow*.
+
+## Pikanäppäimet
+
+Toimivat pääikkunassa, kun et kirjoita tekstikenttään.
+
+| Näppäin | Toiminto | Näppäin | Toiminto |
+|---|---|---|---|
+| `j` / `k` | seuraava / edellinen ketju | `r` | vastaa |
+| `↩` / `o` | avaa ketju | `a` | vastaa kaikille |
+| `esc` / `u` | takaisin listaan | `f` | välitä eteenpäin |
+| `e` | arkistoi | `c` | uusi viesti |
+| `s` | tähti päälle/pois | `/`, `⌘F` | haku |
+| `#` | roskakoriin | `⌘↩` | lähetä |
+| `⇧U` | merkitse lukemattomaksi | `⌘Z` | kumoa edellinen toiminto |
+| `⌘1…9` | vaihda näkymää | `⌘R` | päivitä |
+| `⌘N` | uusi viesti | `⌘⇧A` | lisää liite |
+
+## Tiedostot
+
+| Mitä | Missä |
+|---|---|
+| Näkymät | `~/Library/Application Support/Mak8rMail/views.json` |
+| Keskeneräiset viestit | `~/Library/Application Support/Mak8rMail/drafts/` |
+| Esikatsellut liitteet | `~/Library/Caches/Mak8rMail/attachments/` |
+| Kirjautuminen | Keychain, palvelu `fi.mak8r.mail` |
+
+## Rakenne
+
+- `Sources/MailCore` – logiikka (OAuth, Gmail API, MIME, tila). Kaikki testattu.
+- `Sources/Mak8rMail` – SwiftUI-käyttöliittymä.
+- `Tests/MailCoreTests` – Swift Testing -testit.
+- `docs/superpowers/` – suunnitelma ja speksi.

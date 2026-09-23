@@ -19,5 +19,10 @@ struct Mak8rMailApp: App {
         }
         .defaultSize(width: 680, height: 560)
         .restorationBehavior(.disabled)
+
+        Settings {
+            SettingsView()
+                .environment(app)
+        }
     }
 }
