@@ -221,11 +221,13 @@ Testit tehdään Swift Testingillä (`@Test`).
 
 ### 6.2 Käännös
 
-- Repossa on Xcode-projekti `Mak8rMail.xcodeproj` ja testikohde
-  `Mak8rMailTests`.
-- `make test` ajaa `xcodebuild test`.
-- `make install` tekee Release-käännöksen, allekirjoittaa sovelluksen
-  paikallisesti ja kopioi sen polkuun `/Applications/Mak8r Mail.app`.
+- Projekti on Swift Package (`Package.swift`): kirjasto `MailCore` (logiikka,
+  testattava), suoritettava `Mak8rMail` (SwiftUI-käyttöliittymä) ja testikohde
+  `MailCoreTests`. Xcodessa: `open Package.swift`.
+- `make test` ajaa `swift test`.
+- `make app` kokoaa `build/Mak8r Mail.app` -paketin (Info.plist, OAuth-tunnukset
+  tiedostosta `Config/Secrets.xcconfig`, ad-hoc-allekirjoitus).
+- `make install` kopioi sovelluksen polkuun `/Applications/Mak8r Mail.app`.
   App Storea tai Applen notarisointia ei tarvita.
 
 ## 7. Rajattu pois ensimmäisestä versiosta
