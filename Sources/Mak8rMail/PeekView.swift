@@ -87,7 +87,7 @@ struct PeekView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 4)
                 ThreadWebView(
-                    html: ThreadHTML.document(for: thread, me: store.me),
+                    html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: app.remoteContentAllowed.contains(thread.id)),
                     allowRemoteContent: app.remoteContentAllowed.contains(thread.id),
                     onAttachment: { action in
                         Task { await AttachmentActions.perform(action, thread: thread, app: app) }

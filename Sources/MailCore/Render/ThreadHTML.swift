@@ -1,9 +1,23 @@
 import Foundation
 
-/// Renders a thread as one HTML document for a WKWebView with page JavaScript disabled.
-/// HTML bodies are isolated in sandboxed iframes (no scripts); the app injects its own resize script.
+/// Renders a thread as one HTML document. Mail HTML lives in sandboxed srcdoc iframes without
+/// `allow-scripts`, and a Content-Security-Policy (inherited by those iframes) forbids scripts and,
+/// unless allowed, remote images, fonts and media. WebKit only loads srcdoc iframes when page
+/// JavaScript is enabled, so these two layers — not the WKWebView setting — keep mail scripts off.
 public enum ThreadHTML {
     public static let attachmentScheme = "mak8r-attachment"
+
+    /// WKContentRuleList blocking remote loads; a second layer under the CSP.
+    /// WebKit's url-filter regex does not support disjunctions, so each scheme is its own rule.
+    public static let remoteContentRules = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},{"trigger":{"url-filter":"^ftp://"},"action":{"type":"block"}}]"#
+
+    static func contentSecurityPolicy(allowRemoteContent: Bool) -> String {
+        var directives = ["script-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]
+        if !allowRemoteContent {
+            directives += ["img-src data: cid:", "style-src 'unsafe-inline'", "font-src 'none'", "media-src 'none'"]
+        }
+        return directives.joined(separator: "; ")
+    }
 
     public struct AttachmentAction: Equatable, Sendable {
         public enum Kind: String, Sendable { case preview, save }
@@ -19,14 +33,14 @@ public enum ThreadHTML {
         return AttachmentAction(kind: kind, messageID: parts[0], partID: parts[1])
     }
 
-    public static func document(for thread: MailThread, me: String?, timeZone: TimeZone = .current) -> String {
+    public static func document(for thread: MailThread, me: String?, timeZone: TimeZone = .current, allowRemoteContent: Bool = false) -> String {
         let lastIndex = thread.messages.indices.last
         let body = thread.messages.enumerated().map { index, message in
             render(message, open: index == lastIndex || message.isUnread, me: me, timeZone: timeZone)
         }.joined(separator: "\n")
         return """
         <!doctype html>
-        <html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>\(css)</style></head>
+        <html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy(allowRemoteContent: allowRemoteContent))"><meta name="color-scheme" content="light dark"><style>\(css)</style></head>
         <body>\(body)</body></html>
         """
     }

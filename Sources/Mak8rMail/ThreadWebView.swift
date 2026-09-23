@@ -2,7 +2,8 @@ import MailCore
 import SwiftUI
 import WebKit
 
-/// Shows a rendered thread. Page JavaScript is off; remote loads are blocked unless allowed.
+/// Shows a rendered thread. Mail scripts are blocked by the iframe sandbox and the document's CSP
+/// (see ThreadHTML); remote loads are blocked by the CSP and a content rule list unless allowed.
 struct ThreadWebView: NSViewRepresentable {
     let html: String
     let allowRemoteContent: Bool
@@ -14,7 +15,8 @@ struct ThreadWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        // Must be on: WebKit does not load srcdoc iframes otherwise (mail bodies would be blank).
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addUserScript(WKUserScript(source: Self.resizeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -108,8 +110,8 @@ enum RemoteContentBlocker {
 
     static func ruleList() async -> WKContentRuleList? {
         if let cached { return cached }
-        let rules = #"[{"trigger":{"url-filter":"^(https?|ftp)://"},"action":{"type":"block"}}]"#
-        let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "mak8r-block-remote", encodedContentRuleList: rules)
+        let list = try? await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "mak8r-block-remote-v2", encodedContentRuleList: ThreadHTML.remoteContentRules)
         cached = list
         return list
     }

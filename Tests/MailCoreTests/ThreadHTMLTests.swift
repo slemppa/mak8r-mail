@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import MailCore
 
 @Suite struct ThreadHTMLTests {
@@ -81,5 +82,34 @@ import Testing
                 "Unsubscribe: &lt;<a href=\"https://x.com/a\">https://x.com/a</a>&gt;")
         #expect(ThreadHTML.linkify(HTMLText.escape("\"https://x.com/q?a=1&b=2\"")) ==
                 "&quot;<a href=\"https://x.com/q?a=1&amp;b=2\">https://x.com/q?a=1&amp;b=2</a>&quot;")
+    }
+
+    func csp(_ html: String) -> String? {
+        guard let r = html.range(of: #"<meta http-equiv="Content-Security-Policy" content=""#) else { return nil }
+        return String(html[r.upperBound...].prefix { $0 != "\"" })
+    }
+
+    @Test func documentBlocksScriptsAndRemoteContentByDefault() throws {
+        let policy = try #require(csp(ThreadHTML.document(for: MailThread(id: "t", messages: [message("1", html: "<p>x</p>")]), me: nil)))
+        #expect(policy.contains("script-src 'none'"))
+        #expect(policy.contains("img-src data: cid:"))
+        #expect(policy.contains("style-src 'unsafe-inline'"))
+        #expect(policy.contains("form-action 'none'"))
+    }
+
+    @Test func documentAllowsRemoteImagesWhenRequested() throws {
+        let html = ThreadHTML.document(for: MailThread(id: "t", messages: [message("1", html: "<p>x</p>")]), me: nil, allowRemoteContent: true)
+        let policy = try #require(csp(html))
+        #expect(policy.contains("script-src 'none'"))
+        #expect(!policy.contains("img-src"))
+    }
+}
+
+@MainActor
+@Suite struct RemoteContentRulesTests {
+    @Test func rulesCompileInWebKit() async throws {
+        let list = try await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "mak8r-test-\(UUID().uuidString)", encodedContentRuleList: ThreadHTML.remoteContentRules)
+        #expect(list != nil)
     }
 }
