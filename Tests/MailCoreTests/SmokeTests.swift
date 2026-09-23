@@ -2,5 +2,5 @@ import Testing
 @testable import MailCore
 
 @Test func versionIsSet() {
-    #expect(!MailCore.version.isEmpty)
+    #expect(!MailCoreInfo.version.isEmpty)
 }
