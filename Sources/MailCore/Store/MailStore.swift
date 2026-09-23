@@ -4,6 +4,12 @@ import Observation
 /// App state: views, the active thread list, the open thread and optimistic mail actions.
 @MainActor @Observable
 public final class MailStore {
+    private enum LocalChange {
+        case removed(String)
+        case restored(ThreadSummary, index: Int)
+        case labels(String, add: [String], remove: [String])
+    }
+
     private enum UndoAction {
         case archive(ThreadSummary, index: Int, removed: Bool)
         case trash(ThreadSummary, index: Int)
@@ -18,6 +24,8 @@ public final class MailStore {
     @ObservationIgnored private var nextPageToken: String?
     @ObservationIgnored private var listGeneration = 0
     @ObservationIgnored private var openGeneration = 0
+    /// Local edits made while a refresh is in flight; replayed onto its (older) result.
+    @ObservationIgnored private var changesDuringRefresh: [LocalChange]?
     private var undoStack: [UndoAction] = []
 
     public private(set) var me: String?
@@ -67,20 +75,20 @@ public final class MailStore {
             handle(error, toast: nil)
             if needsSignIn { return }
         }
-        await reloadList(keepSelection: false)
+        await reloadList()
         await refreshCounts()
     }
 
     public func selectView(_ id: MailView.ID) async {
         activeViewID = id
         searchQuery = nil
-        await reloadList(keepSelection: false)
+        await reloadList()
     }
 
     public func search(_ query: String) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         searchQuery = trimmed.isEmpty ? nil : trimmed
-        await reloadList(keepSelection: false)
+        await reloadList()
     }
 
     public func saveSearchAsView(name: String) {
@@ -99,7 +107,7 @@ public final class MailStore {
         if searchQuery == nil, !views.contains(where: { $0.id == activeViewID }) {
             activeViewID = views.first?.id
         }
-        if activeQuery != previousQuery { await reloadList(keepSelection: false) }
+        if activeQuery != previousQuery { await reloadList() }
         await refreshCounts()
     }
 
@@ -123,18 +131,78 @@ public final class MailStore {
     }
 
     public func refresh() async {
-        await reloadList(keepSelection: true)
+        if me == nil { me = try? await api.profileEmail() }
+        await mergeFirstPage()
         await refreshCounts()
     }
 
-    private func reloadList(keepSelection: Bool) async {
+    /// Fetches page 1 and merges it into the loaded list: new mail appears on top, loaded older pages
+    /// and the open thread stay put, and actions taken meanwhile are not overwritten.
+    private func mergeFirstPage() async {
         guard let query = activeQuery else { return }
         listGeneration += 1
         let generation = listGeneration
-        if !keepSelection {
-            threads = []
-            await select(threadID: nil)
+        changesDuringRefresh = []
+        defer { if generation == listGeneration { changesDuringRefresh = nil } }
+        do {
+            let page = try await api.listThreads(query: query, pageToken: nil, maxResults: pageSize)
+            let fresh = try await fetchSummaries(page.ids)
+            guard generation == listGeneration else { return }
+            succeeded()
+
+            let freshIDs = Set(fresh.map(\.id))
+            var tail: [ThreadSummary] = []
+            if page.nextPageToken != nil {
+                if let last = fresh.last, let k = threads.firstIndex(where: { $0.id == last.id }) {
+                    tail = threads[(k + 1)...].filter { !freshIDs.contains($0.id) }
+                } else {
+                    tail = threads.dropFirst(pageSize).filter { !freshIDs.contains($0.id) }
+                }
+            }
+            var merged = fresh + tail
+            for change in changesDuringRefresh ?? [] {
+                switch change {
+                case .removed(let id):
+                    merged.removeAll { $0.id == id }
+                case .restored(let summary, let index):
+                    if !merged.contains(where: { $0.id == summary.id }) {
+                        merged.insert(summary, at: min(index, merged.count))
+                    }
+                case .labels(let id, let add, let remove):
+                    if let i = merged.firstIndex(where: { $0.id == id }) {
+                        merged[i].labelIDs.formUnion(add)
+                        merged[i].labelIDs.subtract(remove)
+                    }
+                }
+            }
+            for summary in merged {
+                if let cached = cache[summary.id], cached.messages.count != summary.messageCount {
+                    cache[summary.id] = nil
+                }
+            }
+            threads = merged
+            if tail.isEmpty {
+                nextPageToken = page.nextPageToken
+                canLoadMore = page.nextPageToken != nil
+            }
+            if let selected = selectedThreadID {
+                if !threads.contains(where: { $0.id == selected }) {
+                    await select(threadID: nil)
+                } else if cache[selected] == nil {
+                    await reloadOpenThread(selected)
+                }
+            }
+        } catch {
+            handle(error, toast: "Viestien lataus epäonnistui")
         }
+    }
+
+    private func reloadList() async {
+        guard let query = activeQuery else { return }
+        listGeneration += 1
+        let generation = listGeneration
+        threads = []
+        await select(threadID: nil)
         isLoading = true
         defer { if generation == listGeneration { isLoading = false } }
         do {
@@ -145,14 +213,6 @@ public final class MailStore {
             nextPageToken = page.nextPageToken
             canLoadMore = page.nextPageToken != nil
             succeeded()
-            if let selected = selectedThreadID {
-                if threads.contains(where: { $0.id == selected }) {
-                    cache[selected] = nil
-                    await reloadOpenThread(selected)
-                } else {
-                    await select(threadID: nil)
-                }
-            }
         } catch {
             handle(error, toast: "Viestien lataus epäonnistui")
         }
@@ -381,10 +441,12 @@ public final class MailStore {
     // MARK: - Helpers
 
     private func removeRow(at index: Int) {
+        changesDuringRefresh?.append(.removed(threads[index].id))
         threads.remove(at: index)
     }
 
     private func insertRow(_ summary: ThreadSummary, at index: Int) {
+        changesDuringRefresh?.append(.restored(summary, index: index))
         guard !threads.contains(where: { $0.id == summary.id }) else { return }
         threads.insert(summary, at: min(index, threads.count))
     }
@@ -395,6 +457,7 @@ public final class MailStore {
     }
 
     private func applyLabels(_ id: String, add: [String], remove: [String]) {
+        changesDuringRefresh?.append(.labels(id, add: add, remove: remove))
         if let i = threads.firstIndex(where: { $0.id == id }) {
             threads[i].labelIDs.formUnion(add)
             threads[i].labelIDs.subtract(remove)

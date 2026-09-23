@@ -299,4 +299,80 @@ import Testing
         await store.start()
         #expect(store.needsSignIn)
     }
+
+    // MARK: - Final review fixes
+
+    @Test func refreshKeepsLoadedPagesAndOlderSelection() async {
+        let store = MailStore(api: api, viewsStore: viewsStore, pageSize: 2)
+        for id in ["a", "b", "c"] { api.addThread(id) }
+        await store.start()
+        await store.loadMore()
+        await store.select(threadID: "c")
+        await store.refresh()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(store.selectedThreadID == "c")
+        #expect(store.openThread?.id == "c")
+    }
+
+    @Test func refreshShowsNewMailOnTop() async {
+        let store = MailStore(api: api, viewsStore: viewsStore, pageSize: 2)
+        for id in ["a", "b", "c"] { api.addThread(id) }
+        await store.start()
+        await store.loadMore()
+        api.update { $0.lists["in:inbox"] = ["n", "a", "b", "c"] }
+        api.addThread("n", in: [])
+        await store.refresh()
+        #expect(ids(store) == ["n", "a", "b", "c"])
+    }
+
+    @Test func archiveDuringRefreshIsNotUndoneByStaleResult() async throws {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        api.update { $0.summaryDelay = .milliseconds(150) }
+        let refresh = Task { await store.refresh() }
+        try await Task.sleep(for: .milliseconds(30))
+        api.update { $0.summaryDelay = nil }
+        await store.archive()
+        await refresh.value
+        #expect(ids(store) == ["b", "c"])
+    }
+
+    @Test func markReadDuringRefreshStaysRead() async throws {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        api.update { $0.summaryDelay = .milliseconds(150) }
+        let refresh = Task { await store.refresh() }
+        try await Task.sleep(for: .milliseconds(30))
+        await store.select(threadID: "u")
+        await refresh.value
+        #expect(store.threads.first?.isUnread == false)
+    }
+
+    @Test func refreshInvalidatesCacheWhenThreadGrew() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.select(threadID: "b")
+        api.update { s in
+            var t = s.threads["a"]!
+            var reply = t.messages[0]
+            reply.id = "a-m2"
+            reply.textBody = "Uusi vastaus"
+            t.messages.append(reply)
+            s.threads["a"] = t
+        }
+        await store.refresh()
+        await store.select(threadID: "a")
+        #expect(store.openThread?.messages.count == 2)
+    }
+
+    @Test func refreshFetchesProfileIfStartWasOffline() async {
+        api.addThread("a")
+        api.update { $0.offline = true }
+        let store = MailStore(api: api, viewsStore: viewsStore)
+        await store.start()
+        #expect(store.me == nil)
+        api.update { $0.offline = false }
+        await store.refresh()
+        #expect(store.me == "sami.kiias@gmail.com")
+    }
 }

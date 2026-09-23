@@ -12,6 +12,7 @@ final class FakeGmail: GmailAPI {
         var failing: Set<String> = []          // operation names: "modify", "trash", "untrash", "list", "thread", "send"
         var offline = false
         var threadDelays: [String: Duration] = [:]
+        var summaryDelay: Duration?
         var inboxUnread = 0
         var estimates: [String: Int] = [:]
         var sent: [(Data, String?)] = []
@@ -64,8 +65,11 @@ final class FakeGmail: GmailAPI {
     }
 
     func threadSummary(id: String, me: String?) async throws -> ThreadSummary {
+        // Snapshot server state when the request arrives; a delayed response carries that older state.
         try record("summary \(id)", op: "summary")
-        guard let t = state.withLock({ $0.threads[id] }) else { throw GmailError.http(404, id) }
+        let snapshot = state.withLock { $0.threads[id] }
+        if let delay = state.withLock({ $0.summaryDelay }) { try await Task.sleep(for: delay) }
+        guard let t = snapshot else { throw GmailError.http(404, id) }
         let m = t.messages.last!
         return ThreadSummary(id: id, subject: t.subject, sender: m.from?.displayName ?? "", snippet: m.snippet,
                              date: m.date, labelIDs: t.labelIDs, hasAttachments: false, messageCount: t.messages.count)
