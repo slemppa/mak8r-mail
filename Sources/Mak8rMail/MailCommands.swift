@@ -1,0 +1,49 @@
+import MailCore
+import SwiftUI
+
+/// Menu bar. Single-key shortcuts are handled by KeyboardMonitor, so menu titles show them as hints.
+struct MailCommands: Commands {
+    let app: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Uusi viesti") { app.openCompose(.new) }
+                .keyboardShortcut("n")
+                .disabled(app.phase != .ready)
+        }
+        CommandMenu("Viesti") {
+            item("Vastaa", "r") { app.openCompose(.reply) }
+            item("Vastaa kaikille", "a") { app.openCompose(.replyAll) }
+            item("Välitä", "f") { app.openCompose(.forward) }
+            Divider()
+            item("Arkistoi", "e") { await app.store?.archive() }
+            item("Tähti päälle/pois", "s") { await app.store?.toggleStar() }
+            item("Roskakoriin", "#") { await app.store?.trash() }
+            item("Merkitse lukemattomaksi", "⇧U") { await app.store?.markUnread() }
+            Divider()
+            item("Kumoa toiminto", "⌘Z") { await app.store?.undo() }
+                .disabled(app.store?.canUndo != true)
+            Divider()
+            item("Seuraava ketju", "j") { await app.store?.selectNext() }
+            item("Edellinen ketju", "k") { await app.store?.selectPrevious() }
+        }
+        CommandMenu("Näkymä") {
+            Button("Hae  /") { app.searchFocusRequest += 1 }
+                .keyboardShortcut("f")
+            Button("Päivitä") { Task { await app.refreshNow() } }
+                .keyboardShortcut("r")
+            Divider()
+            if let store = app.store {
+                ForEach(Array(store.views.prefix(9).enumerated()), id: \.element.id) { index, view in
+                    Button(view.name) { Task { await store.selectView(view.id) } }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+            }
+        }
+    }
+
+    private func item(_ title: String, _ key: String, action: @escaping @MainActor () async -> Void) -> some View {
+        Button("\(title)    \(key)") { Task { await action() } }
+            .disabled(app.phase != .ready)
+    }
+}

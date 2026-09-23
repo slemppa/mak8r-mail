@@ -1,0 +1,105 @@
+import Foundation
+
+/// Renders a thread as one HTML document for a WKWebView with page JavaScript disabled.
+/// HTML bodies are isolated in sandboxed iframes (no scripts); the app injects its own resize script.
+public enum ThreadHTML {
+    public static let attachmentScheme = "mak8r-attachment"
+
+    public struct AttachmentAction: Equatable, Sendable {
+        public enum Kind: String, Sendable { case preview, save }
+        public var kind: Kind
+        public var messageID: String
+        public var partID: String
+    }
+
+    public static func attachmentAction(from url: URL) -> AttachmentAction? {
+        guard url.scheme == attachmentScheme, let host = url.host(), let kind = AttachmentAction.Kind(rawValue: host) else { return nil }
+        let parts = url.path().split(separator: "/", maxSplits: 1).map { String($0).removingPercentEncoding ?? String($0) }
+        guard parts.count == 2 else { return nil }
+        return AttachmentAction(kind: kind, messageID: parts[0], partID: parts[1])
+    }
+
+    public static func document(for thread: MailThread, me: String?, timeZone: TimeZone = .current) -> String {
+        let lastIndex = thread.messages.indices.last
+        let body = thread.messages.enumerated().map { index, message in
+            render(message, open: index == lastIndex || message.isUnread, me: me, timeZone: timeZone)
+        }.joined(separator: "\n")
+        return """
+        <!doctype html>
+        <html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>\(css)</style></head>
+        <body>\(body)</body></html>
+        """
+    }
+
+    private static func render(_ m: Message, open: Bool, me: String?, timeZone: TimeZone) -> String {
+        let isMe = me.map { m.from?.matches($0) ?? false } ?? false
+        let name = isMe ? "Minä" : (m.from?.displayName ?? "Tuntematon")
+        let address = isMe ? "" : (m.from.map { "&lt;\(HTMLText.escape($0.email))&gt;" } ?? "")
+        var meta: [String] = []
+        if !m.to.isEmpty { meta.append("Vastaanottaja: \(HTMLText.escape(m.to.map(\.displayName).joined(separator: ", ")))") }
+        if !m.cc.isEmpty { meta.append("Kopio: \(HTMLText.escape(m.cc.map(\.displayName).joined(separator: ", ")))") }
+
+        let content: String
+        if let html = m.htmlBody {
+            content = "<iframe sandbox=\"allow-same-origin allow-popups allow-top-navigation-by-user-activation\" class=\"html\" scrolling=\"no\" srcdoc=\"\(HTMLText.escape(html))\"></iframe>"
+        } else {
+            content = "<div class=\"text\">\(linkify(HTMLText.escape(m.textBody ?? m.snippet)))</div>"
+        }
+
+        let attachments = m.attachments.isEmpty ? "" : "<ul class=\"attachments\">" + m.attachments.map { a in
+            let path = "\(pathComponent(a.messageID))/\(pathComponent(a.partID))"
+            return "<li><span class=\"clip\">📎</span> <span class=\"name\">\(HTMLText.escape(a.filename))</span> <span class=\"size\">\(formatSize(a.size))</span> "
+                + "<a href=\"\(attachmentScheme)://preview/\(path)\">Esikatsele</a> · <a href=\"\(attachmentScheme)://save/\(path)\">Tallenna</a></li>"
+        }.joined() + "</ul>"
+
+        return """
+        <details\(open ? " open" : "") class="msg"><summary><span class="from">\(HTMLText.escape(name))</span> <span class="addr">\(address)</span><span class="date">\(ComposeFactory.finnishDate(m.date, timeZone: timeZone))</span><div class="snippet">\(HTMLText.escape(m.snippet))</div></summary>
+        <div class="meta">\(meta.joined(separator: " · "))</div>\(content)\(attachments)</details>
+        """
+    }
+
+    private static func pathComponent(_ s: String) -> String {
+        s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s
+    }
+
+    static func linkify(_ escaped: String) -> String {
+        escaped.replacing(/https?:\/\/(?:[^\s<>"&]|&amp;)+/) { match -> String in
+            var url = String(match.0)
+            var trailing = ""
+            while let last = url.last, ".,!?;:)".contains(last) {
+                trailing = String(last) + trailing
+                url.removeLast()
+            }
+            return "<a href=\"\(url)\">\(url)</a>\(trailing)"
+        }
+    }
+
+    static func formatSize(_ bytes: Int) -> String {
+        if bytes < 1024 { return "\(bytes) t" }
+        if bytes < 1024 * 1024 { return "\(bytes / 1024) kt" }
+        return String(format: "%.1f Mt", Double(bytes) / 1_048_576).replacingOccurrences(of: ".", with: ",")
+    }
+
+    static let css = """
+    :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --bg: #ffffff; --link: #0a64d8; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #98989f; --line: #38383a; --bg: #1e1e1e; --link: #4ea1ff; } }
+    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { padding: 8px 28px 40px; }
+    a { color: var(--link); }
+    details.msg { border-bottom: 1px solid var(--line); padding: 14px 0; }
+    details.msg:last-child { border-bottom: none; }
+    summary { list-style: none; cursor: default; }
+    summary::-webkit-details-marker { display: none; }
+    .from { font-weight: 600; }
+    .addr { color: var(--muted); font-size: 12px; }
+    .date { float: right; color: var(--muted); font-size: 12px; }
+    .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    details[open] .snippet { display: none; }
+    .meta { color: var(--muted); font-size: 12px; margin: 2px 0 14px; }
+    .text { white-space: pre-wrap; word-wrap: break-word; }
+    iframe.html { width: 100%; border: 0; min-height: 60px; background: #fff; border-radius: 6px; display: block; }
+    ul.attachments { list-style: none; padding: 0; margin: 14px 0 0; font-size: 13px; }
+    ul.attachments li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+    .size { color: var(--muted); margin-right: 8px; }
+    """
+}

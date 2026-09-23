@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+@testable import MailCore
+
+@Suite struct PKCETests {
+    @Test func rfc7636Vector() {
+        #expect(PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    }
+
+    @Test func verifierIsURLSafeAndLongEnough() {
+        let v = PKCE.makeVerifier()
+        #expect((43...128).contains(v.count))
+        #expect(v.allSatisfy { $0.isLetter || $0.isNumber || "-._~".contains($0) })
+        #expect(PKCE.makeVerifier() != v)
+    }
+}
+
+@Suite struct GoogleAuthTests {
+    let config = OAuthConfig(clientID: "cid", clientSecret: "secret")
+    let now = Date(timeIntervalSince1970: 1_000_000)
+
+    func tokens(expiresIn: TimeInterval) -> TokenSet {
+        TokenSet(accessToken: "old-access", refreshToken: "refresh-1", expiresAt: now.addingTimeInterval(expiresIn))
+    }
+
+    @Test func authorizationURLHasRequiredParameters() async throws {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        let url = await auth.authorizationURL(redirectURI: "http://127.0.0.1:5555", state: "st", challenge: "ch")
+        let items = Dictionary(uniqueKeysWithValues: URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value ?? "") })
+        #expect(url.host == "accounts.google.com")
+        #expect(items["client_id"] == "cid")
+        #expect(items["redirect_uri"] == "http://127.0.0.1:5555")
+        #expect(items["response_type"] == "code")
+        #expect(items["scope"] == "https://www.googleapis.com/auth/gmail.modify")
+        #expect(items["code_challenge"] == "ch")
+        #expect(items["code_challenge_method"] == "S256")
+        #expect(items["access_type"] == "offline")
+        #expect(items["prompt"] == "consent")
+        #expect(items["state"] == "st")
+    }
+
+    @Test func exchangeStoresTokens() async throws {
+        let store = MemoryTokenStore()
+        let transport = StubTransport { _ in
+            (200, json(["access_token": "a1", "refresh_token": "r1", "expires_in": 3599, "token_type": "Bearer"]))
+        }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: store, transport: transport, now: { now })
+        try await auth.exchange(code: "the-code", verifier: "ver", redirectURI: "http://127.0.0.1:1")
+        #expect(store.load() == TokenSet(accessToken: "a1", refreshToken: "r1", expiresAt: now.addingTimeInterval(3599)))
+        #expect(await auth.isSignedIn)
+        let fields = formFields(transport.requests[0])
+        #expect(transport.requests[0].url?.absoluteString == "https://oauth2.googleapis.com/token")
+        #expect(fields["grant_type"] == "authorization_code")
+        #expect(fields["code"] == "the-code")
+        #expect(fields["code_verifier"] == "ver")
+        #expect(fields["client_secret"] == "secret")
+    }
+
+    @Test func notSignedInThrows() async {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        await #expect(throws: AuthError.notSignedIn) { try await auth.accessToken() }
+    }
+
+    @Test func validTokenIsReturnedWithoutNetwork() async throws {
+        let transport = StubTransport { _ in (500, Data()) }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(tokens(expiresIn: 600)), transport: transport, now: { now })
+        #expect(try await auth.accessToken() == "old-access")
+        #expect(transport.requests.isEmpty)
+    }
+
+    @Test func tokenNearExpiryIsRefreshedKeepingRefreshToken() async throws {
+        let store = MemoryTokenStore(tokens(expiresIn: 30))
+        let transport = StubTransport { _ in (200, json(["access_token": "new-access", "expires_in": 3600])) }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: store, transport: transport, now: { now })
+        #expect(try await auth.accessToken() == "new-access")
+        #expect(formFields(transport.requests[0])["grant_type"] == "refresh_token")
+        #expect(formFields(transport.requests[0])["refresh_token"] == "refresh-1")
+        #expect(store.load()?.refreshToken == "refresh-1")
+    }
+
+    @Test func invalidGrantClearsStore() async {
+        let store = MemoryTokenStore(tokens(expiresIn: -10))
+        let transport = StubTransport { _ in (400, json(["error": "invalid_grant", "error_description": "Token has been expired or revoked."])) }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: store, transport: transport, now: { now })
+        await #expect(throws: AuthError.invalidGrant) { try await auth.accessToken() }
+        #expect(store.load() == nil)
+        #expect(await auth.isSignedIn == false)
+    }
+
+    @Test func unauthorizedForcesRefresh() async throws {
+        let transport = StubTransport { _ in (200, json(["access_token": "forced", "expires_in": 3600])) }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(tokens(expiresIn: 600)), transport: transport, now: { now })
+        #expect(try await auth.refreshAfterUnauthorized() == "forced")
+    }
+
+    @Test func concurrentCallersShareOneRefresh() async throws {
+        let counter = Counter()
+        let transport = StubTransport { _ in
+            counter.increment()
+            try await Task.sleep(for: .milliseconds(50))
+            return (200, json(["access_token": "shared", "expires_in": 3600]))
+        }
+        let now = self.now
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(tokens(expiresIn: -1)), transport: transport, now: { now })
+        let results = try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<5 { group.addTask { try await auth.accessToken() } }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(results == Array(repeating: "shared", count: 5))
+        #expect(counter.count == 1)
+    }
+
+    @Test func cancellingSignInStopsWaiting() async throws {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        let opened = Counter()
+        let task = Task { try await auth.signIn(open: { _ in opened.increment() }) }
+        while opened.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    @Test func signOutClears() async {
+        let store = MemoryTokenStore(tokens(expiresIn: 600))
+        let auth = GoogleAuth(config: config, store: store, transport: StubTransport { _ in (500, Data()) })
+        await auth.signOut()
+        #expect(store.load() == nil)
+        #expect(await auth.isSignedIn == false)
+    }
+}
+
+@Suite struct LoopbackReceiverTests {
+    @Test func parsesCallbackRequestLine() {
+        #expect(LoopbackReceiver.parseRequestLine("GET /?code=abc%2F1&state=xyz HTTP/1.1") == ["code": "abc/1", "state": "xyz"])
+        #expect(LoopbackReceiver.parseRequestLine("GET /?error=access_denied&state=s HTTP/1.1") == ["error": "access_denied", "state": "s"])
+        #expect(LoopbackReceiver.parseRequestLine("GET /favicon.ico HTTP/1.1") == nil)
+        #expect(LoopbackReceiver.parseRequestLine("garbage") == nil)
+    }
+
+    @Test func receivesCallbackOverHTTP() async throws {
+        let receiver = LoopbackReceiver()
+        let port = try await receiver.start()
+        #expect(port > 0)
+        async let params = receiver.waitForCallback()
+        let (data, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/?code=c1&state=s1")!)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(String(decoding: data, as: UTF8.self).contains("Mak8r Mail"))
+        #expect(try await params == ["code": "c1", "state": "s1"])
+        receiver.stop()
+    }
+}
