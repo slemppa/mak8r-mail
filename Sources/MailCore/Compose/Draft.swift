@@ -29,6 +29,16 @@ public struct Draft: Codable, Identifiable, Hashable, Sendable {
         self.updatedAt = updatedAt
     }
 
+    /// Everything the user edits; excludes identity and timestamps.
+    public struct Content: Hashable, Sendable {
+        var to, cc, bcc, subject, body: String
+        var attachments: [DraftAttachment]
+    }
+
+    public var content: Content {
+        Content(to: to, cc: cc, bcc: bcc, subject: subject, body: body, attachments: attachments)
+    }
+
     public var isEmpty: Bool {
         to.isEmpty && cc.isEmpty && bcc.isEmpty && subject.isEmpty
             && body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty

@@ -164,30 +164,30 @@ final class AppModel {
         return draft.id
     }
 
-    func draft(id: UUID) -> Draft? {
-        if let open = openDrafts[id] { return open }
-        guard let saved = drafts.all().first(where: { $0.id == id }) else { return nil }
-        openDrafts[id] = saved
-        return saved
-    }
-
-    func saveDraft(_ draft: Draft) {
-        openDrafts[draft.id] = draft
-        try? drafts.save(draft)
-    }
-
-    func discardDraft(_ id: UUID) {
-        openDrafts[id] = nil
-        drafts.delete(id: id)
+    func makeSession(id: UUID) -> ComposeSession? {
+        let draft: Draft
+        let restored: Bool
+        if let open = openDrafts[id] {
+            draft = open
+            restored = false
+        } else if let saved = drafts.all().first(where: { $0.id == id }) {
+            draft = saved
+            restored = true
+        } else {
+            return nil
+        }
+        return ComposeSession(draft: draft, store: drafts, keepOnClose: restored) { [weak self] draft in
+            try await self?.send(draft)
+        }
     }
 
     func send(_ draft: Draft) async throws {
         guard let composer, let me = store?.me else { throw GmailError.offline }
-        try drafts.save(draft)
         try await composer.send(draft, from: me)
-        openDrafts[draft.id] = nil
         store?.toast = "Viesti lähetetty"
-        if draft.threadID != nil { await store?.refresh() }
+        if draft.threadID != nil {
+            Task { await store?.refresh() }
+        }
     }
 
     /// Drafts left over from an earlier session that no window is showing.
@@ -196,7 +196,8 @@ final class AppModel {
     }
 
     func restoreDrafts() {
-        for draft in unsentDrafts { openComposeWindow?(compose(draft)) }
+        // Not registered in openDrafts, so makeSession treats them as restored from disk.
+        for draft in unsentDrafts { openComposeWindow?(draft.id) }
     }
 
     func discardUnsentDrafts() {

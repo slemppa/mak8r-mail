@@ -5,13 +5,29 @@ import UniformTypeIdentifiers
 struct ComposeWindow: View {
     @Environment(AppModel.self) private var app
     let draftID: UUID?
+    @State private var session: ComposeSession?
+    @State private var resolved = false
 
     var body: some View {
-        if let draftID, let draft = app.draft(id: draftID) {
-            ComposeView(initial: draft)
-        } else {
-            ContentUnavailableView("Luonnosta ei löytynyt", systemImage: "square.and.pencil")
-                .frame(minWidth: 400, minHeight: 200)
+        Group {
+            if let session {
+                ComposeView(session: session)
+            } else if resolved {
+                ContentUnavailableView("Luonnosta ei löytynyt", systemImage: "square.and.pencil")
+                    .frame(minWidth: 400, minHeight: 200)
+            } else {
+                ProgressView()
+            }
+        }
+        .onAppear {
+            // Resolve once; the window must not depend on openDrafts afterwards.
+            guard !resolved else { return }
+            session = draftID.flatMap { app.makeSession(id: $0) }
+            resolved = true
+        }
+        .onDisappear {
+            session?.close()
+            if let draftID { app.openDrafts[draftID] = nil }
         }
     }
 }
@@ -19,33 +35,33 @@ struct ComposeWindow: View {
 struct ComposeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var draft: Draft
-    @State private var showBcc: Bool
-    @State private var sending = false
+    @Bindable var session: ComposeSession
+    @State private var showBcc = false
     @State private var error: String?
     @State private var importing = false
-    @State private var finished = false
     @FocusState private var focus: Field?
 
     private enum Field { case to, body }
 
-    init(initial: Draft) {
-        _draft = State(initialValue: initial)
-        _showBcc = State(initialValue: !initial.bcc.isEmpty)
+    private var draft: Draft {
+        get { session.draft }
+        nonmutating set { session.draft = newValue }
     }
+
+    private var sending: Bool { session.state == .sending }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                field("Vastaanottaja", text: $draft.to)
+                field("Vastaanottaja", text: $session.draft.to)
                     .focused($focus, equals: .to)
-                field("Kopio", text: $draft.cc, trailing: showBcc ? nil : AnyView(
+                field("Kopio", text: $session.draft.cc, trailing: showBcc ? nil : AnyView(
                     Button("Piilokopio") { showBcc = true }.buttonStyle(.link).font(.caption)
                 ))
-                if showBcc { field("Piilokopio", text: $draft.bcc) }
-                field("Aihe", text: $draft.subject)
+                if showBcc || !draft.bcc.isEmpty { field("Piilokopio", text: $session.draft.bcc) }
+                field("Aihe", text: $session.draft.subject)
             }
-            TextEditor(text: $draft.body)
+            TextEditor(text: $session.draft.body)
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 14)
@@ -67,15 +83,11 @@ struct ComposeView: View {
             if case .success(let urls) = result { addFiles(urls) }
         }
         .onAppear { focus = draft.to.isEmpty ? .to : .body }
-        .task(id: draft) {
+        .task(id: session.autosaveKey) {
             // Autosave two seconds after the last edit.
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            persist()
-        }
-        .onDisappear {
-            guard !finished else { return }
-            if draft.isEmpty { app.discardDraft(draft.id) } else { persist() }
+            session.autosave()
         }
     }
 
@@ -145,8 +157,7 @@ struct ComposeView: View {
             }
             Spacer()
             Button("Hylkää", role: .destructive) {
-                finished = true
-                app.discardDraft(draft.id)
+                session.discard()
                 dismiss()
             }
             .buttonStyle(.borderless)
@@ -163,19 +174,10 @@ struct ComposeView: View {
         }
     }
 
-    private func persist() {
-        guard !draft.isEmpty else { return }
-        draft.updatedAt = Date()
-        app.saveDraft(draft)
-    }
-
     private func send() async {
         error = nil
-        sending = true
-        defer { sending = false }
         do {
-            try await app.send(draft)
-            finished = true
+            try await session.send()
             dismiss()
         } catch ComposeError.noRecipients {
             error = "Lisää vähintään yksi vastaanottaja."
