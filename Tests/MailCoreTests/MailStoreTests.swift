@@ -1,0 +1,302 @@
+import Foundation
+import Testing
+@testable import MailCore
+
+@MainActor
+@Suite struct MailStoreTests {
+    let api = FakeGmail()
+    let viewsStore = ViewsConfigStore(fileURL: makeTempDir().appendingPathComponent("views.json"))
+
+    func makeStore(threads: [String] = ["a", "b", "c"]) async -> MailStore {
+        for id in threads { api.addThread(id) }
+        let store = MailStore(api: api, viewsStore: viewsStore)
+        await store.start()
+        return store
+    }
+
+    var ids: (MailStore) -> [String] { { $0.threads.map(\.id) } }
+
+    @Test func startLoadsInboxAndCounts() async {
+        api.update { $0.inboxUnread = 4; $0.estimates["is:starred"] = 2 }
+        let store = await makeStore()
+        #expect(store.me == "sami.kiias@gmail.com")
+        #expect(store.activeViewID == store.views.first?.id)
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(store.unreadCounts[store.views[0].id] == 4)
+        #expect(store.unreadCounts[store.views[3].id] == 2)
+        #expect(store.isLoading == false)
+    }
+
+    @Test func selectOpensThreadAndMarksRead() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        await store.select(threadID: "u")
+        #expect(store.openThread?.id == "u")
+        #expect(store.threads[0].isUnread == false)
+        #expect(store.openThread?.isUnread == false)
+        #expect(api.mutatingCalls == ["modify u + -UNREAD"])
+    }
+
+    @Test func selectReadThreadDoesNotModify() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        #expect(api.mutatingCalls.isEmpty)
+    }
+
+    @Test func staleThreadLoadIsIgnored() async throws {
+        api.update { $0.threadDelays["a"] = .milliseconds(150) }
+        let store = await makeStore()
+        let slow = Task { await store.select(threadID: "a") }
+        try await Task.sleep(for: .milliseconds(20))
+        await store.select(threadID: "b")
+        await slow.value
+        #expect(store.selectedThreadID == "b")
+        #expect(store.openThread?.id == "b")
+    }
+
+    @Test func selectNextAndPrevious() async {
+        let store = await makeStore()
+        await store.selectNext()
+        #expect(store.selectedThreadID == "a")
+        await store.selectNext()
+        #expect(store.selectedThreadID == "b")
+        await store.selectPrevious()
+        #expect(store.selectedThreadID == "a")
+        await store.selectPrevious()
+        #expect(store.selectedThreadID == "a")
+    }
+
+    @Test func archiveRemovesAndAdvances() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.archive()
+        #expect(ids(store) == ["b", "c"])
+        #expect(store.selectedThreadID == "b")
+        #expect(api.mutatingCalls == ["modify a + -INBOX"])
+        #expect(store.canUndo)
+    }
+
+    @Test func archiveLastRowSelectsPrevious() async {
+        let store = await makeStore()
+        await store.select(threadID: "c")
+        await store.archive()
+        #expect(ids(store) == ["a", "b"])
+        #expect(store.selectedThreadID == "b")
+    }
+
+    @Test func archiveOnlyRowClearsSelection() async {
+        let store = await makeStore(threads: ["a"])
+        await store.select(threadID: "a")
+        await store.archive()
+        #expect(store.threads.isEmpty)
+        #expect(store.selectedThreadID == nil)
+        #expect(store.openThread == nil)
+    }
+
+    @Test func archiveFailureRevertsAndToasts() async {
+        api.update { $0.failing.insert("modify") }
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        await store.archive()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(store.selectedThreadID == "b")
+        #expect(store.toast == "Arkistointi epäonnistui")
+        #expect(store.canUndo == false)
+    }
+
+    @Test func archiveInNonInboxViewKeepsRow() async {
+        api.addThread("s", labels: [GmailLabel.inbox, GmailLabel.starred], in: ["is:starred"])
+        let store = await makeStore(threads: [])
+        await store.selectView(store.views[3].id)
+        await store.select(threadID: "s")
+        await store.archive()
+        #expect(ids(store) == ["s"])
+        #expect(store.threads[0].labelIDs.contains(GmailLabel.inbox) == false)
+    }
+
+    @Test func toggleStarOptimistic() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.toggleStar()
+        #expect(store.threads[0].isStarred)
+        #expect(api.mutatingCalls == ["modify a +STARRED -"])
+        await store.toggleStar()
+        #expect(store.threads[0].isStarred == false)
+        #expect(api.mutatingCalls.last == "modify a + -STARRED")
+    }
+
+    @Test func toggleStarFailureReverts() async {
+        api.update { $0.failing.insert("modify") }
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.toggleStar()
+        #expect(store.threads[0].isStarred == false)
+        #expect(store.toast == "Tähden muutos epäonnistui")
+    }
+
+    @Test func trashRemovesRow() async {
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        await store.trash()
+        #expect(ids(store) == ["a", "c"])
+        #expect(store.selectedThreadID == "c")
+        #expect(api.mutatingCalls == ["trash b"])
+    }
+
+    @Test func markUnreadAddsLabel() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.markUnread()
+        #expect(store.threads[0].isUnread)
+        #expect(api.mutatingCalls == ["modify a +UNREAD -"])
+    }
+
+    @Test func undoArchiveRestoresRow() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.archive()
+        await store.undo()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(store.selectedThreadID == "a")
+        #expect(api.mutatingCalls == ["modify a + -INBOX", "modify a +INBOX -"])
+        #expect(store.canUndo == false)
+    }
+
+    @Test func undoTrashUntrashes() async {
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        await store.trash()
+        await store.undo()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(api.mutatingCalls.last == "untrash b")
+    }
+
+    @Test func undoReinsertsAtClampedIndex() async {
+        let store = await makeStore()
+        await store.select(threadID: "c")
+        await store.archive()          // removed from index 2
+        await store.select(threadID: "b")
+        await store.archive()          // list is now ["a"]
+        await store.select(threadID: "a")
+        await store.archive()          // list is now []
+        await store.undo()             // "a" back at index 0
+        await store.undo()             // "b" back at index 1
+        await store.undo()             // "c" back at index 2
+        #expect(ids(store) == ["a", "b", "c"])
+    }
+
+    @Test func undoStarReverts() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.toggleStar()
+        await store.undo()
+        #expect(store.threads[0].isStarred == false)
+        #expect(api.mutatingCalls.last == "modify a + -STARRED")
+    }
+
+    @Test func offlineFlagSetAndCleared() async {
+        let store = await makeStore()
+        api.update { $0.offline = true }
+        await store.refresh()
+        #expect(store.isOffline)
+        #expect(ids(store) == ["a", "b", "c"]) // cached list kept
+        api.update { $0.offline = false }
+        await store.refresh()
+        #expect(store.isOffline == false)
+    }
+
+    @Test func searchCreatesTemporaryView() async {
+        api.addThread("x", in: ["from:matti"])
+        let store = await makeStore()
+        await store.search("from:matti")
+        #expect(store.searchQuery == "from:matti")
+        #expect(store.activeQuery == "from:matti")
+        #expect(ids(store) == ["x"])
+        store.saveSearchAsView(name: "Matti")
+        #expect(store.searchQuery == nil)
+        #expect(store.views.last?.name == "Matti")
+        #expect(store.activeViewID == store.views.last?.id)
+        #expect(viewsStore.load().last?.query == "from:matti")
+    }
+
+    @Test func emptySearchReturnsToView() async {
+        let store = await makeStore()
+        await store.search("from:x")
+        await store.search("   ")
+        #expect(store.searchQuery == nil)
+        #expect(ids(store) == ["a", "b", "c"])
+    }
+
+    @Test func loadMoreAppendsNextPage() async {
+        let store = MailStore(api: api, viewsStore: viewsStore, pageSize: 2)
+        for id in ["a", "b", "c"] { api.addThread(id) }
+        await store.start()
+        #expect(ids(store) == ["a", "b"])
+        #expect(store.canLoadMore)
+        await store.loadMore()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(store.canLoadMore == false)
+    }
+
+    @Test func selectNextLoadsMoreAtEnd() async {
+        let store = MailStore(api: api, viewsStore: viewsStore, pageSize: 2)
+        for id in ["a", "b", "c"] { api.addThread(id) }
+        await store.start()
+        await store.select(threadID: "b")
+        await store.selectNext()
+        #expect(store.selectedThreadID == "c")
+    }
+
+    @Test func refreshKeepsSelectionWhenPresent() async {
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        api.addThread("d")
+        await store.refresh()
+        #expect(ids(store) == ["a", "b", "c", "d"])
+        #expect(store.selectedThreadID == "b")
+    }
+
+    @Test func refreshClearsSelectionWhenGone() async {
+        let store = await makeStore()
+        await store.select(threadID: "b")
+        api.update { $0.lists["in:inbox"] = ["a", "c"] }
+        await store.refresh()
+        #expect(store.selectedThreadID == nil)
+        #expect(store.openThread == nil)
+    }
+
+    @Test func switchingViewClearsSelection() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        await store.selectView(store.views[4].id)
+        #expect(store.selectedThreadID == nil)
+        #expect(store.threads.isEmpty)
+    }
+
+    @Test func updateViewsPersistsAndFallsBack() async {
+        let store = await makeStore()
+        let only = MailView(name: "Vain", query: "in:inbox")
+        await store.updateViews([only])
+        #expect(viewsStore.load() == [only])
+        #expect(store.activeViewID == only.id)
+    }
+
+    @Test func authFailureRequestsSignIn() async {
+        final class Revoked: GmailAPI, @unchecked Sendable {
+            func profileEmail() async throws -> String { throw AuthError.invalidGrant }
+            func listThreads(query: String, pageToken: String?, maxResults: Int) async throws -> ThreadPage { throw AuthError.invalidGrant }
+            func threadSummary(id: String, me: String?) async throws -> ThreadSummary { throw AuthError.invalidGrant }
+            func thread(id: String) async throws -> MailThread { throw AuthError.invalidGrant }
+            func modify(threadID: String, add: [String], remove: [String]) async throws {}
+            func trash(threadID: String) async throws {}
+            func untrash(threadID: String) async throws {}
+            func send(raw: Data, threadID: String?) async throws {}
+            func attachmentData(messageID: String, attachmentID: String) async throws -> Data { Data() }
+            func inboxUnreadCount() async throws -> Int { 0 }
+            func unreadEstimate(query: String) async throws -> Int { 0 }
+        }
+        let store = MailStore(api: Revoked(), viewsStore: viewsStore)
+        await store.start()
+        #expect(store.needsSignIn)
+    }
+}
