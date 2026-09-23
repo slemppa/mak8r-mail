@@ -3,3 +3,5 @@ Config/Secrets.xcconfig
 build/
 DerivedData/
 xcuserdata/
+.superpowers/
+.build/
