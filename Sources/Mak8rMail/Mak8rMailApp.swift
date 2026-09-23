@@ -1,11 +1,15 @@
+import MailCore
 import SwiftUI
 
 @main
 struct Mak8rMailApp: App {
+    @State private var app = AppModel()
+
     var body: some Scene {
-        WindowGroup {
-            Text("Mak8r Mail")
-                .frame(minWidth: 400, minHeight: 300)
+        Window("Mak8r Mail", id: "main") {
+            RootView()
+                .environment(app)
         }
+        .defaultSize(width: 1240, height: 780)
     }
 }
