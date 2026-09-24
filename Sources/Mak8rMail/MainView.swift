@@ -24,6 +24,7 @@ struct MainView: View {
         .navigationTitle(store.activeTitle)
         .toolbar(removing: .title)
         .toolbar(removing: .sidebarToggle)
+        .overlay(alignment: .bottomTrailing) { ComposeHost() }
         .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in
             withAnimation(.easeOut(duration: 0.15)) { sidebarVisible.toggle() }
         }
@@ -84,7 +85,6 @@ struct RootView: View {
         .tint(Theme.accent)
         .background(WindowAccessor { app.mainWindow = $0 })
         .onAppear {
-            app.openComposeWindow = { id in openWindow(id: "compose", value: id) }
             app.openMainWindow = {
                 openWindow(id: "main")
                 NSApp.activate()
@@ -100,7 +100,7 @@ struct RootView: View {
             Button("Palauta") { app.restoreDrafts() }
             Button("Hylkää", role: .destructive) { app.discardUnsentDrafts() }
         } message: {
-            Text("Ne jäivät kesken edellisellä kerralla.")
+            Text(leftoverDrafts == 1 ? "Se jäi kesken edellisellä kerralla." : "Uusin avataan; muut säilyvät luonnoksina.")
         }
     }
 }

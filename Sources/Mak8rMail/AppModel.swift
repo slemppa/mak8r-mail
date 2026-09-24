@@ -34,12 +34,10 @@ final class AppModel {
     var remoteContentAllowed: Set<String> = []
     /// Incremented to ask the sidebar search field to take focus.
     var searchFocusRequest = 0
-    /// Drafts opened in compose windows, keyed by draft id.
-    var openDrafts: [UUID: Draft] = [:]
+    /// The in-window composer (bottom-right card / side peek).
+    let composeDock = ComposeDock()
 
     var detailFocusRequest = 0
-    /// Set by the main window so shortcuts can open compose windows.
-    @ObservationIgnored var openComposeWindow: ((UUID) -> Void)?
     @ObservationIgnored weak var mainWindow: NSWindow?
 
     @ObservationIgnored private let config: OAuthConfig?
@@ -118,6 +116,10 @@ final class AppModel {
         if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openFirstThread"),
            let first = session.store.threads.first {
             await session.store.select(threadID: first.id)
+        }
+        // `-openCompose YES` opens a new message, for screenshots of the composer.
+        if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openCompose") {
+            openCompose(.new)
         }
         // `-checkThreads 3` pre-selects rows for screenshots of multi-select.
         if session.email == accounts.active {
@@ -330,31 +332,18 @@ final class AppModel {
 
     func openCompose(_ kind: ComposeKind) {
         guard let draft = draft(for: kind) else { return }
-        openComposeWindow?(compose(draft))
+        presentCompose(draft)
     }
 
     // MARK: - Compose
 
-    func compose(_ draft: Draft) -> UUID {
-        openDrafts[draft.id] = draft
-        return draft.id
-    }
-
-    func makeSession(id: UUID) -> ComposeSession? {
-        let draft: Draft
-        let restored: Bool
-        if let open = openDrafts[id] {
-            draft = open
-            restored = false
-        } else if let saved = drafts.all().first(where: { $0.id == id }) {
-            draft = saved
-            restored = true
-        } else {
-            return nil
-        }
-        return ComposeSession(draft: draft, store: drafts, keepOnClose: restored) { [weak self] draft in
+    /// Opens `draft` in the composer card. `restored` drafts came from disk and stay saved even if untouched.
+    func presentCompose(_ draft: Draft, restored: Bool = false) {
+        let session = ComposeSession(draft: draft, store: drafts, keepOnClose: restored) { [weak self] draft in
             try await self?.send(draft)
         }
+        composeDock.present(session)
+        openMainWindow?()
     }
 
     /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
@@ -368,14 +357,14 @@ final class AppModel {
         }
     }
 
-    /// Drafts left over from an earlier session that no window is showing.
+    /// Drafts left over from an earlier session that the composer is not showing.
     var unsentDrafts: [Draft] {
-        drafts.all().filter { openDrafts[$0.id] == nil }
+        drafts.all().filter { $0.id != composeDock.current?.draft.id }
     }
 
+    /// Opens the newest leftover draft; the rest stay saved and are offered again next launch.
     func restoreDrafts() {
-        // Not registered in openDrafts, so makeSession treats them as restored from disk.
-        for draft in unsentDrafts { openComposeWindow?(draft.id) }
+        if let newest = unsentDrafts.first { presentCompose(newest, restored: true) }
     }
 
     func discardUnsentDrafts() {

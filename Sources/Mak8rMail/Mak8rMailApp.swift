@@ -14,14 +14,6 @@ struct Mak8rMailApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands { MailCommands(app: app) }
 
-        WindowGroup("Uusi viesti", id: "compose", for: UUID.self) { $draftID in
-            ComposeWindow(draftID: draftID)
-                .environment(app)
-                .tint(Theme.accent)
-        }
-        .defaultSize(width: 680, height: 560)
-        .restorationBehavior(.disabled)
-
         MenuBarExtra {
             MenuBarContent()
                 .environment(app)
