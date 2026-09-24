@@ -2,23 +2,33 @@ import Foundation
 
 public struct OAuthConfig: Sendable, Equatable {
     public var clientID: String
+    /// Empty for an iOS client, which has no secret.
     public var clientSecret: String
 
-    public init(clientID: String, clientSecret: String) {
+    public init(clientID: String, clientSecret: String = "") {
         self.clientID = clientID
         self.clientSecret = clientSecret
     }
 
+    /// The custom URL scheme Google gives an iOS client: the client ID reversed,
+    /// `com.googleusercontent.apps.<prefix>` for `<prefix>.apps.googleusercontent.com`.
+    public var reversedClientIDScheme: String {
+        clientID.split(separator: ".").reversed().joined(separator: ".")
+    }
+
+    /// Redirect URI of the iOS flow; Google accepts any path under the reversed client ID scheme.
+    public var mobileRedirectURI: String { "\(reversedClientIDScheme):/oauth2redirect" }
+
     /// Reads credentials injected into Info.plist by `make app`, falling back to environment variables.
+    /// The secret is optional: the iOS app uses an iOS client, which has none.
     public static func fromBundle(_ bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> OAuthConfig? {
         func value(_ plistKey: String, _ envKey: String) -> String? {
             let v = (bundle.object(forInfoDictionaryKey: plistKey) as? String) ?? environment[envKey]
             guard let v, !v.isEmpty, !v.hasPrefix("__") else { return environment[envKey] }
             return v
         }
-        guard let id = value("GoogleClientID", "MAK8R_GOOGLE_CLIENT_ID"),
-              let secret = value("GoogleClientSecret", "MAK8R_GOOGLE_CLIENT_SECRET") else { return nil }
-        return OAuthConfig(clientID: id, clientSecret: secret)
+        guard let id = value("GoogleClientID", "MAK8R_GOOGLE_CLIENT_ID") else { return nil }
+        return OAuthConfig(clientID: id, clientSecret: value("GoogleClientSecret", "MAK8R_GOOGLE_CLIENT_SECRET") ?? "")
     }
 }
 
@@ -90,6 +100,25 @@ public actor GoogleAuth: AccessTokenProvider {
         } onCancel: {
             receiver.stop()
         }
+        try await finishSignIn(params, state: state, verifier: verifier, redirectURI: redirectURI)
+    }
+
+    /// Runs the mobile flow: `authorize` shows the consent page (ASWebAuthenticationSession on iOS)
+    /// and returns the URL Google redirected to, which carries the code.
+    public func signIn(redirectURI: String, authorize: @Sendable (URL) async throws -> URL) async throws {
+        let verifier = PKCE.makeVerifier()
+        let state = UUID().uuidString
+        let callback = try await authorize(authorizationURL(redirectURI: redirectURI, state: state, challenge: PKCE.challenge(for: verifier)))
+        try await finishSignIn(Self.callbackParameters(callback), state: state, verifier: verifier, redirectURI: redirectURI)
+    }
+
+    /// Query parameters of a redirect URL, e.g. `scheme:/oauth2redirect?state=…&code=…`.
+    public static func callbackParameters(_ url: URL) -> [String: String] {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return Dictionary(items.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private func finishSignIn(_ params: [String: String], state: String, verifier: String, redirectURI: String) async throws {
         guard params["state"] == state else { throw AuthError.stateMismatch }
         if let error = params["error"] { throw AuthError.denied(error) }
         guard let code = params["code"] else { throw AuthError.badResponse }
@@ -103,7 +132,6 @@ public actor GoogleAuth: AccessTokenProvider {
             ("code_verifier", verifier),
             ("redirect_uri", redirectURI),
             ("client_id", config.clientID),
-            ("client_secret", config.clientSecret),
         ])
         guard let refresh = response.refresh_token else { throw AuthError.badResponse }
         let set = TokenSet(accessToken: response.access_token, refreshToken: refresh,
@@ -174,7 +202,9 @@ public actor GoogleAuth: AccessTokenProvider {
         var request = URLRequest(url: Self.tokenEndpoint)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = FormEncoding.encode(fields)
+        // An iOS client has no secret; Google rejects an empty one.
+        let secret = config.clientSecret.isEmpty ? [] : [("client_secret", config.clientSecret)]
+        request.httpBody = FormEncoding.encode(fields + secret)
         let (data, response) = try await transport.send(request)
         guard (200..<300).contains(response.statusCode) else {
             if let e = try? JSONDecoder().decode(ErrorResponse.self, from: data), e.error == "invalid_grant" {

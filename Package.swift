@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Mak8rMail",
     defaultLocalization: "fi",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .executable(name: "Mak8rMail", targets: ["Mak8rMail"]),
     ],

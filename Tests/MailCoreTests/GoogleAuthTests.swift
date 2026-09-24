@@ -124,6 +124,44 @@ import Testing
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
+    @Test func mobileSignInExchangesCodeFromCallback() async throws {
+        let transport = StubTransport { _ in (200, json(["access_token": "a1", "refresh_token": "r1", "expires_in": 3600])) }
+        let mobile = OAuthConfig(clientID: "123-abc.apps.googleusercontent.com")
+        let auth = GoogleAuth(config: mobile, store: MemoryTokenStore(), transport: transport)
+        try await auth.signIn(redirectURI: mobile.mobileRedirectURI) { url in
+            let state = GoogleAuth.callbackParameters(url)["state"] ?? ""
+            return URL(string: "\(mobile.mobileRedirectURI)?state=\(state)&code=the-code&scope=x")!
+        }
+        #expect(await auth.isSignedIn)
+        let fields = formFields(transport.requests[0])
+        #expect(fields["code"] == "the-code")
+        #expect(fields["redirect_uri"] == "com.googleusercontent.apps.123-abc:/oauth2redirect")
+        #expect(fields["client_secret"] == nil)
+    }
+
+    @Test func mobileSignInRejectsWrongState() async {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        await #expect(throws: AuthError.stateMismatch) {
+            try await auth.signIn(redirectURI: "x:/cb") { _ in URL(string: "x:/cb?state=other&code=c")! }
+        }
+    }
+
+    @Test func mobileSignInReportsDenial() async {
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: StubTransport { _ in (500, Data()) })
+        await #expect(throws: AuthError.denied("access_denied")) {
+            try await auth.signIn(redirectURI: "x:/cb") { url in
+                let state = GoogleAuth.callbackParameters(url)["state"] ?? ""
+                return URL(string: "x:/cb?state=\(state)&error=access_denied")!
+            }
+        }
+    }
+
+    @Test func reversedClientIDScheme() {
+        let config = OAuthConfig(clientID: "123-abc.apps.googleusercontent.com")
+        #expect(config.reversedClientIDScheme == "com.googleusercontent.apps.123-abc")
+        #expect(config.clientSecret.isEmpty)
+    }
+
     @Test func currentTokensAfterExchange() async throws {
         let transport = StubTransport { _ in (200, json(["access_token": "a1", "refresh_token": "r1", "expires_in": 3600])) }
         let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: transport)
