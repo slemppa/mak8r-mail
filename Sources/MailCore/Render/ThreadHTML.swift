@@ -67,7 +67,7 @@ public enum ThreadHTML {
         }.joined() + "</ul>"
 
         return """
-        <details\(open ? " open" : "") class="msg"><summary><span class="from">\(HTMLText.escape(name))</span> <span class="addr">\(address)</span><span class="date">\(ComposeFactory.finnishDate(m.date, timeZone: timeZone))</span><div class="snippet">\(HTMLText.escape(m.snippet))</div></summary>
+        <details\(open ? " open" : "") class="msg"><summary><span class="avatar">\(HTMLText.escape(String(name.prefix(1)).uppercased()))</span><span class="from">\(HTMLText.escape(name))</span> <span class="addr">\(address)</span><span class="date">\(ComposeFactory.finnishDate(m.date, timeZone: timeZone))</span><div class="snippet">\(HTMLText.escape(m.snippet))</div></summary>
         <div class="meta">\(meta.joined(separator: " · "))</div>\(content)\(attachments)</details>
         """
     }
@@ -98,18 +98,19 @@ public enum ThreadHTML {
     :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --bg: #ffffff; --link: #0a64d8; }
     @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #98989f; --line: #38383a; --bg: #1e1e1e; --link: #4ea1ff; } }
     html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, BlinkMacSystemFont, sans-serif; }
-    body { padding: 8px 28px 40px; }
+    body { padding: 4px 24px 40px; }
     a { color: var(--link); }
     details.msg { border-bottom: 1px solid var(--line); padding: 14px 0; }
     details.msg:last-child { border-bottom: none; }
     summary { list-style: none; cursor: default; }
     summary::-webkit-details-marker { display: none; }
+    .avatar { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--line); color: var(--muted); font-size: 12px; font-weight: 600; margin-right: 10px; vertical-align: middle; }
     .from { font-weight: 600; }
     .addr { color: var(--muted); font-size: 12px; }
     .date { float: right; color: var(--muted); font-size: 12px; }
-    .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 2px 0 0 36px; }
     details[open] .snippet { display: none; }
-    .meta { color: var(--muted); font-size: 12px; margin: 2px 0 14px; }
+    .meta { color: var(--muted); font-size: 12px; margin: 0 0 16px 36px; }
     .text { white-space: pre-wrap; word-wrap: break-word; }
     iframe.html { width: 100%; border: 0; min-height: 60px; background: #fff; border-radius: 6px; display: block; }
     ul.attachments { list-style: none; padding: 0; margin: 14px 0 0; font-size: 13px; }

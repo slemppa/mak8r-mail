@@ -96,6 +96,10 @@ final class AppModel {
         self.store = store
         phase = .ready
         await store.start()
+        // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
+        if UserDefaults.standard.bool(forKey: "openFirstThread"), let first = store.threads.first {
+            await store.select(threadID: first.id)
+        }
         lastRefresh = Date()
         startAutoRefresh()
     }

@@ -103,6 +103,18 @@ import WebKit
         #expect(policy.contains("script-src 'none'"))
         #expect(!policy.contains("img-src"))
     }
+
+    @Test func senderRowHasInitialAvatar() {
+        let html = ThreadHTML.document(for: MailThread(id: "t", messages: [message("1", text: "x")]), me: nil)
+        #expect(html.contains("<span class=\"avatar\">M</span>"))
+    }
+
+    @Test func avatarForMeUsesM() {
+        var m = message("1", text: "x")
+        m.from = MailAddress(name: nil, email: "me@x.fi")
+        let html = ThreadHTML.document(for: MailThread(id: "t", messages: [m]), me: "me@x.fi")
+        #expect(html.contains("<span class=\"avatar\">M</span>"))
+    }
 }
 
 @MainActor

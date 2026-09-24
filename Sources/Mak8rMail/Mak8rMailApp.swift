@@ -11,6 +11,7 @@ struct Mak8rMailApp: App {
                 .environment(app)
         }
         .defaultSize(width: 1240, height: 780)
+        .windowStyle(.hiddenTitleBar)
         .commands { MailCommands(app: app) }
 
         WindowGroup("Uusi viesti", id: "compose", for: UUID.self) { $draftID in

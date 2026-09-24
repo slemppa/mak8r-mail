@@ -12,18 +12,14 @@ struct PeekView: View {
     var body: some View {
         HStack(spacing: 0) {
             resizeHandle
-            VStack(spacing: 0) {
-                topBar
-                Divider()
-                content
-            }
-            .background(.background)
+            content
+                .background(.background)
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
         .background(.background)
         .compositingGroup()
-        .shadow(color: .black.opacity(0.12), radius: 18, x: -4)
+        .shadow(color: .black.opacity(0.10), radius: 16, x: -3)
     }
 
     private var resizeHandle: some View {
@@ -45,36 +41,13 @@ struct PeekView: View {
             )
     }
 
-    private var topBar: some View {
-        HStack(spacing: 14) {
-            Button { store.closePeek() } label: { Image(systemName: "xmark") }
-                .help("Sulje (esc)")
-            Spacer()
-            Button { Task { await store.archive() } } label: { Image(systemName: "archivebox") }
-                .help("Arkistoi (e)")
-            Button { Task { await store.trash() } } label: { Image(systemName: "trash") }
-                .help("Roskakoriin (#)")
-            Button { Task { await store.toggleStar() } } label: {
-                Image(systemName: store.selectedSummary?.isStarred == true ? "star.fill" : "star")
-                    .foregroundStyle(store.selectedSummary?.isStarred == true ? .yellow : .secondary)
-            }
-            .help("Tähti (s)")
-            Button { app.openCompose(.reply) } label: { Image(systemName: "arrowshape.turn.up.left") }
-                .help("Vastaa (r)")
-        }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-    }
-
     @ViewBuilder
     private var content: some View {
         if let thread = store.openThread {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .textSelection(.enabled)
                     Spacer()
                     if !app.remoteContentAllowed.contains(thread.id), thread.messages.contains(where: { $0.htmlBody != nil }) {
@@ -83,9 +56,9 @@ struct PeekView: View {
                             .font(.callout)
                     }
                 }
-                .padding(.horizontal, 28)
-                .padding(.top, 18)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 24)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
                 ThreadWebView(
                     html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: app.remoteContentAllowed.contains(thread.id)),
                     allowRemoteContent: app.remoteContentAllowed.contains(thread.id),
@@ -97,24 +70,9 @@ struct PeekView: View {
                     },
                     focusRequest: app.detailFocusRequest
                 )
-                Divider()
-                HStack(spacing: 18) {
-                    composeButton("Vastaa", "arrowshape.turn.up.left", .reply)
-                    composeButton("Kaikille", "arrowshape.turn.up.left.2", .replyAll)
-                    composeButton("Välitä", "arrowshape.turn.up.right", .forward)
-                    Spacer()
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 28)
-                .padding(.vertical, 12)
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private func composeButton(_ title: String, _ icon: String, _ kind: ComposeKind) -> some View {
-        Button { app.openCompose(kind) } label: { Label(title, systemImage: icon) }
     }
 }

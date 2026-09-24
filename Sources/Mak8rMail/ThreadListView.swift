@@ -31,7 +31,9 @@ struct ThreadListView: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
             ToolbarItem {
-                if store.isLoading {
+                if store.isPeekOpen {
+                    PeekToolbar(store: store)
+                } else if store.isLoading {
                     ProgressView().controlSize(.small)
                 } else {
                     Button {
