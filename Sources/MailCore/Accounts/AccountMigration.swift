@@ -6,11 +6,11 @@ public enum AccountMigration {
     /// Returns the account list to use, or nil if migration must be retried later (e.g. offline).
     public static func run(
         legacy: TokenStore,
-        tokenStore: (String) -> TokenStore,
+        tokenStore: @Sendable (String) -> TokenStore,
         accounts: AccountListStore,
         legacyViewsURL: URL,
-        viewsURL: (String) -> URL,
-        fetchEmail: (TokenStore) async throws -> String
+        viewsURL: @Sendable (String) -> URL,
+        fetchEmail: @Sendable (TokenStore) async throws -> String
     ) async -> AccountList? {
         if let existing = accounts.load() { return existing }
         guard let tokens = legacy.load() else { return AccountList() }

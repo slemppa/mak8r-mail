@@ -6,7 +6,8 @@ import UserNotifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    var onOpenThread: ((String) -> Void)?
+    /// Called with the thread id (nil for a summary notification) and the account it belongs to.
+    var onOpenThread: ((String?, String?) -> Void)?
 
     override init() {
         super.init()
@@ -17,7 +18,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 
-    func post(_ events: [NewMailEvent]) {
+    /// - Parameter account: shown as the subtitle's prefix when several accounts are signed in.
+    func post(_ events: [NewMailEvent], account: String? = nil) {
         for event in events {
             let content = UNMutableNotificationContent()
             content.sound = .default
@@ -26,13 +28,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             switch event {
             case .single(let thread):
                 content.title = thread.sender
-                content.subtitle = thread.subject
+                content.subtitle = account.map { "\($0) · \(thread.subject)" } ?? thread.subject
                 content.body = thread.snippet
-                content.userInfo = ["threadID": thread.id]
+                content.userInfo = ["threadID": thread.id, "account": account ?? ""]
                 id = "thread-\(thread.id)"
             case .summary(let count):
-                content.title = "Mak8r Mail"
+                content.title = account ?? "Mak8r Mail"
                 content.body = "\(count) uutta viestiä"
+                content.userInfo = ["account": account ?? ""]
                 id = "summary-\(UUID().uuidString)"
             }
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -44,10 +47,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let threadID = response.notification.request.content.userInfo["threadID"] as? String
+        let info = response.notification.request.content.userInfo
+        let threadID = info["threadID"] as? String
+        let account = (info["account"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         await MainActor.run {
             NSApp.activate()
-            if let threadID { self.onOpenThread?(threadID) } else { self.onOpenThread?("") }
+            self.onOpenThread?(threadID, account)
         }
     }
 }

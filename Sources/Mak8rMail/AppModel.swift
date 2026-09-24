@@ -14,12 +14,21 @@ final class AppModel {
 
     private(set) var phase: Phase
     var signInError: String?
-    private(set) var store: MailStore?
-    private(set) var monitor: InboxMonitor?
     @ObservationIgnored let notifier = Notifier()
-    private(set) var api: GmailAPI?
-    private(set) var composer: ComposeController?
     let drafts = DraftStore(directory: DraftStore.defaultDirectory)
+
+    /// One session per signed-in account, in sidebar order.
+    private(set) var sessions: [AccountSession] = []
+    private(set) var accounts = AccountList()
+    /// Accounts whose Google sign-in expired; each needs signing in again on its own.
+    private(set) var expired: Set<String> = []
+
+    var activeSession: AccountSession? { sessions.first { $0.email == accounts.active } }
+    var store: MailStore? { activeSession?.store }
+    var monitor: InboxMonitor? { activeSession?.monitor }
+    var api: GmailAPI? { activeSession?.api }
+    var me: String? { activeSession?.email }
+    var totalUnread: Int { sessions.reduce(0) { $0 + $1.monitor.unreadCount } }
 
     /// Threads for which the user chose "Näytä kuvat".
     var remoteContentAllowed: Set<String> = []
@@ -33,53 +42,157 @@ final class AppModel {
     @ObservationIgnored var openComposeWindow: ((UUID) -> Void)?
     @ObservationIgnored weak var mainWindow: NSWindow?
 
-    @ObservationIgnored private var auth: GoogleAuth?
+    @ObservationIgnored private let config: OAuthConfig?
+    @ObservationIgnored private let accountsStore = AccountListStore(fileURL: AccountListStore.defaultURL)
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var activationObserver: NSObjectProtocol?
     @ObservationIgnored private var lastRefresh = Date.distantPast
+    @ObservationIgnored private var backgroundStarted = false
 
     init() {
-        guard let config = OAuthConfig.fromBundle() else {
+        config = OAuthConfig.fromBundle()
+        guard config != nil else {
             phase = .missingConfig
             return
         }
-        let auth = GoogleAuth(config: config, store: KeychainTokenStore(), transport: URLSessionTransport())
-        self.auth = auth
-        let api = LiveGmailClient(auth: auth)
-        self.api = api
-        self.composer = ComposeController(api: api, drafts: drafts)
         phase = .signedOut
-        notifier.onOpenThread = { [weak self] id in
+        notifier.onOpenThread = { [weak self] id, account in
             guard let self else { return }
             self.openMainWindow?()
-            if !id.isEmpty { Task { await self.openThread(id) } }
+            guard let id else { return }
+            Task { await self.openThread(id, account: account) }
         }
-        Task {
-            if await auth.isSignedIn { await startSession() }
+        Task { await bootstrap() }
+    }
+
+    // MARK: - Accounts
+
+    private func bootstrap() async {
+        guard let config else { return }
+        let migrated = await AccountMigration.run(
+            legacy: KeychainTokenStore(account: KeychainTokenStore.legacyAccountName),
+            tokenStore: { KeychainTokenStore.forAccount($0) },
+            accounts: accountsStore,
+            legacyViewsURL: ViewsConfigStore.defaultURL,
+            viewsURL: { ViewsConfigStore.url(for: $0) },
+            fetchEmail: { store in
+                let auth = GoogleAuth(config: config, store: store, transport: URLSessionTransport())
+                return try await LiveGmailClient(auth: auth).profileEmail()
+            }
+        )
+        guard let list = migrated else {
+            signInError = "Ei yhteyttä. Yritetään uudelleen hetken kuluttua."
+            try? await Task.sleep(for: .seconds(30))
+            await bootstrap()
+            return
+        }
+        signInError = nil
+        accounts = list
+        for email in list.emails {
+            let session = AccountSession.live(email: email, config: config, drafts: drafts)
+            sessions.append(session)
+            if await session.auth?.isSignedIn != true { expired.insert(email) }
+        }
+        if accounts.active == nil { accounts.active = accounts.emails.first }
+        await startSessions()
+    }
+
+    /// Loads every signed-in account; the visible one first.
+    private func startSessions() async {
+        updatePhase()
+        let ordered = sessions.sorted { a, _ in a.email == accounts.active }
+        for session in ordered where !expired.contains(session.email) {
+            await start(session)
+        }
+        guard phase == .ready || !sessions.isEmpty else { return }
+        await startBackground()
+    }
+
+    private func start(_ session: AccountSession) async {
+        await session.store.start()
+        _ = await session.monitor.check(me: session.email) // baseline: no notifications for mail already there
+        if session.store.needsSignIn { markExpired(session.email) }
+        updateDockBadge()
+        // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
+        if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openFirstThread"),
+           let first = session.store.threads.first {
+            await session.store.select(threadID: first.id)
         }
     }
 
-    var me: String? { store?.me }
+    private func startBackground() async {
+        guard !backgroundStarted else { return }
+        backgroundStarted = true
+        await notifier.requestPermission()
+        enableLaunchAtLoginOnce()
+        lastRefresh = Date()
+        startAutoRefresh()
+    }
 
+    private func updatePhase() {
+        if phase == .signingIn { return }
+        guard let active = accounts.active, !expired.contains(active) else {
+            phase = .signedOut
+            return
+        }
+        phase = .ready
+    }
+
+    private func saveAccounts() {
+        try? accountsStore.save(accounts)
+    }
+
+    private func markExpired(_ email: String) {
+        expired.insert(email)
+        if email == accounts.active {
+            signInError = "Kirjautuminen tilille \(email) on vanhentunut. Kirjaudu uudelleen."
+        }
+        updatePhase()
+    }
+
+    /// Switches the visible account.
+    func switchAccount(_ email: String) {
+        accounts.activate(email)
+        saveAccounts()
+        signInError = expired.contains(email) ? "Kirjautuminen tilille \(email) on vanhentunut. Kirjaudu uudelleen." : nil
+        updatePhase()
+    }
+
+    /// Signs in with Google. Adds a new account, or renews the sign-in of an existing one.
     func signIn() {
-        guard let auth else { return }
+        guard let config else { return }
         signInError = nil
+        let previousPhase = phase
         phase = .signingIn
         signInTask = Task {
+            let pending = MemoryTokenStore()
+            let auth = GoogleAuth(config: config, store: pending, transport: URLSessionTransport())
             do {
                 try await auth.signIn { url in
                     await MainActor.run { _ = NSWorkspace.shared.open(url) }
                 }
-                await startSession()
+                let email = try await LiveGmailClient(auth: auth).profileEmail().lowercased()
+                guard let tokens = await auth.currentTokens() else { throw AuthError.badResponse }
+                KeychainTokenStore.forAccount(email).save(tokens)
+                sessions.removeAll { $0.email == email }
+                let session = AccountSession.live(email: email, config: config, drafts: drafts)
+                sessions.append(session)
+                sessions.sort { a, b in (accounts.emails.firstIndex(of: a.email) ?? .max) < (accounts.emails.firstIndex(of: b.email) ?? .max) }
+                accounts.add(email)
+                saveAccounts()
+                expired.remove(email)
+                phase = .ready
+                await start(session)
+                await startBackground()
             } catch is CancellationError {
-                phase = .signedOut
+                phase = previousPhase == .ready ? .ready : .signedOut
             } catch AuthError.denied {
                 signInError = "Kirjautuminen peruttiin."
-                phase = .signedOut
+                phase = previousPhase == .ready ? .ready : .signedOut
             } catch {
                 signInError = "Kirjautuminen epäonnistui. Yritä uudelleen."
-                phase = .signedOut
+                phase = previousPhase == .ready ? .ready : .signedOut
             }
         }
     }
@@ -88,36 +201,21 @@ final class AppModel {
         signInTask?.cancel()
     }
 
-    func signOut(message: String? = nil) async {
-        refreshTask?.cancel()
-        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
-        activationObserver = nil
-        await auth?.signOut()
-        store = nil
-        monitor = nil
-        NSApp.dockTile.badgeLabel = nil
-        signInError = message
-        phase = .signedOut
+    /// Signs the account out and forgets it.
+    func removeAccount(_ email: String) async {
+        guard let session = sessions.first(where: { $0.email == email }) else { return }
+        await session.auth?.signOut()
+        sessions.removeAll { $0.email == email }
+        expired.remove(email)
+        accounts.remove(email)
+        saveAccounts()
+        updateDockBadge()
+        signInError = nil
+        updatePhase()
     }
 
-    private func startSession() async {
-        guard let api else { return }
-        let store = MailStore(api: api, viewsStore: ViewsConfigStore(fileURL: ViewsConfigStore.defaultURL))
-        self.store = store
-        let monitor = InboxMonitor(api: api)
-        self.monitor = monitor
-        phase = .ready
-        await store.start()
-        _ = await monitor.check(me: store.me) // baseline: no notifications for mail already there
-        updateDockBadge()
-        await notifier.requestPermission()
-        enableLaunchAtLoginOnce()
-        // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
-        if UserDefaults.standard.bool(forKey: "openFirstThread"), let first = store.threads.first {
-            await store.select(threadID: first.id)
-        }
-        lastRefresh = Date()
-        startAutoRefresh()
+    func signOut() async {
+        if let active = accounts.active { await removeAccount(active) }
     }
 
     private func startAutoRefresh() {
@@ -139,17 +237,21 @@ final class AppModel {
         }
     }
 
+    /// Refreshes the visible list and checks every account for new mail.
     func refreshNow() async {
-        guard let store else { return }
         lastRefresh = Date()
-        await store.refresh()
-        if let monitor {
-            notifier.post(await monitor.check(me: store.me))
-            updateDockBadge()
+        if let store, phase == .ready { await store.refresh() }
+        for session in sessions where !expired.contains(session.email) {
+            let events = await session.monitor.check(me: session.email)
+            notifier.post(events, account: sessions.count > 1 ? session.email : nil)
+            if session.store.needsSignIn { markExpired(session.email) }
         }
-        if store.needsSignIn {
-            await signOut(message: "Kirjautuminen on vanhentunut. Kirjaudu uudelleen.")
-        }
+        updateDockBadge()
+    }
+
+    /// Called when the visible store reports an expired sign-in.
+    func handleExpiredActive() {
+        if let active = accounts.active { markExpired(active) }
     }
 
     // MARK: - Background: badge, notifications, login item
@@ -157,12 +259,13 @@ final class AppModel {
     /// Set by the main window so notifications and the menu bar can bring it back after it was closed.
     @ObservationIgnored var openMainWindow: (() -> Void)?
 
-    func openThread(_ id: String) async {
+    func openThread(_ id: String, account: String? = nil) async {
+        if let account, account != accounts.active { switchAccount(account) }
         await store?.openInInbox(threadID: id)
     }
 
     private func updateDockBadge() {
-        let count = monitor?.unreadCount ?? 0
+        let count = totalUnread
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
     }
 
@@ -242,12 +345,14 @@ final class AppModel {
         }
     }
 
+    /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
     func send(_ draft: Draft) async throws {
-        guard let composer, let me = store?.me else { throw GmailError.offline }
-        try await composer.send(draft, from: me)
-        store?.toast = "Viesti lähetetty"
+        let email = draft.account ?? accounts.active
+        guard let session = sessions.first(where: { $0.email == email }) else { throw GmailError.offline }
+        try await session.composer.send(draft, from: session.email)
+        session.store.toast = "Viesti lähetetty"
         if draft.threadID != nil {
-            Task { await store?.refresh() }
+            Task { await session.store.refresh() }
         }
     }
 
@@ -266,19 +371,21 @@ final class AppModel {
     }
 
     func draft(for kind: ComposeKind) -> Draft? {
-        guard let store else { return nil }
+        guard let store, let me else { return nil }
+        var draft: Draft
         switch kind {
         case .new:
-            return ComposeFactory.new()
+            draft = ComposeFactory.new()
         case .reply, .replyAll, .forward:
             guard let thread = store.openThread, let message = thread.messages.last else { return nil }
-            let me = store.me ?? ""
             switch kind {
-            case .reply: return ComposeFactory.reply(to: message, in: thread, me: me, all: false)
-            case .replyAll: return ComposeFactory.reply(to: message, in: thread, me: me, all: true)
-            default: return ComposeFactory.forward(message, in: thread)
+            case .reply: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: false)
+            case .replyAll: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: true)
+            default: draft = ComposeFactory.forward(message, in: thread)
             }
         }
+        draft.account = me
+        return draft
     }
 }
 

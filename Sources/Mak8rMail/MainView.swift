@@ -45,7 +45,7 @@ struct MainView: View {
             store.toast = nil
         }
         .onChange(of: store.needsSignIn) { _, needs in
-            if needs { Task { await app.signOut(message: "Kirjautuminen on vanhentunut. Kirjaudu uudelleen.") } }
+            if needs { app.handleExpiredActive() }
         }
     }
 }
