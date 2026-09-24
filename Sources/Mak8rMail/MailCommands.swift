@@ -33,6 +33,14 @@ struct MailCommands: Commands {
             Button("Päivitä") { Task { await app.refreshNow() } }
                 .keyboardShortcut("r")
             Divider()
+            if app.accounts.emails.count > 1 {
+                Divider()
+                ForEach(Array(app.accounts.emails.prefix(9).enumerated()), id: \.element) { index, email in
+                    Button(email) { app.switchAccount(email) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
+                }
+                Divider()
+            }
             if let store = app.store {
                 ForEach(Array(store.views.prefix(9).enumerated()), id: \.element.id) { index, view in
                     Button(view.name) { Task { await store.selectView(view.id) } }

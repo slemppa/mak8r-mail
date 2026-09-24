@@ -53,6 +53,7 @@ struct ComposeView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
+                senderRow
                 field("Vastaanottaja", text: $session.draft.to)
                     .focused($focus, equals: .to)
                 field("Kopio", text: $session.draft.cc, trailing: showBcc ? nil : AnyView(
@@ -88,6 +89,33 @@ struct ComposeView: View {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             session.autosave()
+        }
+    }
+
+    /// The sending account. Replies stay on the thread's account; a new message can pick another.
+    private var senderRow: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Lähettäjä")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 92, alignment: .leading)
+                if app.accounts.emails.count > 1, session.draft.threadID == nil {
+                    Picker("", selection: Binding(
+                        get: { session.draft.account ?? app.me ?? "" },
+                        set: { session.draft.account = $0 }
+                    )) {
+                        ForEach(app.accounts.emails, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                } else {
+                    Text(session.draft.account ?? app.me ?? "")
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            Divider()
         }
     }
 

@@ -64,14 +64,43 @@ struct SidebarView: View {
 
     private var account: some View {
         HStack(spacing: 10) {
-            Circle()
-                .fill(.quaternary)
-                .frame(width: 28, height: 28)
-                .overlay(Text(initial).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(store.me ?? "").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            Menu {
+                ForEach(app.accounts.emails, id: \.self) { email in
+                    Button {
+                        app.switchAccount(email)
+                    } label: {
+                        if email == app.accounts.active {
+                            Label(email, systemImage: "checkmark")
+                        } else if app.expired.contains(email) {
+                            Label(email, systemImage: "exclamationmark.triangle")
+                        } else {
+                            Text(email)
+                        }
+                    }
+                }
+                Divider()
+                Button("Lisää tili…") { app.signIn() }
+            } label: {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(.quaternary)
+                        .frame(width: 28, height: 28)
+                        .overlay(Text(initial).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary))
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
+                        }
+                        Text(app.me ?? "").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Vaihda tiliä")
             Spacer(minLength: 4)
             Button {
                 app.openCompose(.new)
@@ -123,7 +152,7 @@ struct SidebarView: View {
     }
 
     private var displayName: String {
-        guard let me = store.me else { return "" }
+        guard let me = app.me else { return "" }
         let local = me.split(separator: "@").first.map(String.init) ?? me
         return local.split(separator: ".").map { $0.capitalized }.joined(separator: " ")
     }

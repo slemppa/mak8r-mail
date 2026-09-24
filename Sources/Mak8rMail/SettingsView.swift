@@ -13,7 +13,7 @@ struct SettingsView: View {
                     ContentUnavailableView("Kirjaudu ensin sisään", systemImage: "person.crop.circle")
                 }
             }
-            Tab("Tili", systemImage: "person.crop.circle") {
+            Tab("Tilit", systemImage: "person.crop.circle") {
                 AccountSettings()
             }
         }
@@ -85,20 +85,34 @@ private struct AccountSettings: View {
 
     var body: some View {
         Form {
-            if let me = app.me {
-                LabeledContent("Gmail-tili", value: me)
-                Button("Kirjaudu ulos") { Task { await app.signOut() } }
-            } else {
-                Text("Et ole kirjautunut sisään.")
+            Section("Tilit") {
+                ForEach(app.accounts.emails, id: \.self) { email in
+                    HStack {
+                        Text(email)
+                        if email == app.accounts.active {
+                            Text("näkyvissä").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if app.expired.contains(email) {
+                            Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        Button("Poista", role: .destructive) { Task { await app.removeAccount(email) } }
+                    }
+                }
+                Button("Lisää tili…") { app.signIn() }
             }
-            Toggle("Käynnistä kirjautuessa", isOn: Binding(
-                get: { app.launchAtLogin },
-                set: { app.launchAtLogin = $0 }
-            ))
-            Text("Sovellus jää valikkoriville, kun ikkuna suljetaan, ja ilmoittaa uusista viesteistä.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            LabeledContent("Versio", value: MailCoreInfo.version)
+            Section {
+                Toggle("Käynnistä kirjautuessa", isOn: Binding(
+                    get: { app.launchAtLogin },
+                    set: { app.launchAtLogin = $0 }
+                ))
+                Text("Sovellus jää valikkoriville, kun ikkuna suljetaan, ja ilmoittaa uusista viesteistä.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                LabeledContent("Versio", value: MailCoreInfo.version)
+            }
         }
         .formStyle(.grouped)
         .padding(20)

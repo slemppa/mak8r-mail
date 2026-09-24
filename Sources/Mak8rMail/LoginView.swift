@@ -24,7 +24,7 @@ struct LoginView: View {
                     .foregroundStyle(.secondary)
                 Button("Peruuta") { app.cancelSignIn() }
             default:
-                Text("Rauhallinen sähköposti Gmail-tilillesi.")
+                Text(app.accounts.emails.isEmpty ? "Rauhallinen sähköposti Gmail-tilillesi." : "Kirjaudu uudelleen tilille \(app.accounts.active ?? "").")
                     .foregroundStyle(.secondary)
                 Button("Kirjaudu Googlella") { app.signIn() }
                     .buttonStyle(.borderedProminent)
@@ -32,6 +32,16 @@ struct LoginView: View {
                     .keyboardShortcut(.defaultAction)
                 if let error = app.signInError {
                     Text(error).foregroundStyle(.red)
+                }
+                let others = app.accounts.emails.filter { $0 != app.accounts.active && !app.expired.contains($0) }
+                if !others.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("tai vaihda tiliin").font(.caption).foregroundStyle(.secondary)
+                        ForEach(others, id: \.self) { email in
+                            Button(email) { app.switchAccount(email) }.buttonStyle(.link)
+                        }
+                    }
+                    .padding(.top, 8)
                 }
             }
         }
