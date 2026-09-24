@@ -16,7 +16,7 @@ struct SidebarView: View {
             account
                 .padding(.horizontal, 14)
                 .padding(.top, 6)
-                .padding(.bottom, 10)
+                .padding(.bottom, 8)
             search
                 .padding(.horizontal, 8)
             ScrollView {
@@ -69,16 +69,16 @@ struct SidebarView: View {
                 showAccounts.toggle()
             } label: {
                 HStack(spacing: 10) {
-                    Circle()
-                        .fill(.quaternary)
-                        .frame(width: 28, height: 28)
-                        .overlay(Text(initial).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary))
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Theme.accent)
+                        .frame(width: 24, height: 24)
+                        .overlay(Text(initial).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
-                            Text(displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
+                            Text(displayName).font(Theme.emphasis).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.muted)
                         }
-                        Text(app.me ?? "").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(app.me ?? "").font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -92,9 +92,9 @@ struct SidebarView: View {
             Button {
                 app.openCompose(.new)
             } label: {
-                Image(systemName: "square.and.pencil").font(.system(size: 15))
+                Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .light)).foregroundStyle(Theme.muted)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help("Uusi viesti (c)")
         }
     }
@@ -114,13 +114,14 @@ struct SidebarView: View {
         .font(.system(size: 13))
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(searchFocused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+        .foregroundStyle(Theme.muted)
+        .background(searchFocused ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Theme.muted)
             .padding(.leading, 8)
             .padding(.top, 18)
             .padding(.bottom, 4)
@@ -163,26 +164,26 @@ struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.system(size: 13))
-                    .foregroundStyle(muted ? .tertiary : .secondary)
+                    .font(.system(size: 13, weight: .light))
+                    .foregroundStyle(Theme.muted)
                     .frame(width: 18)
                 Text(title)
-                    .font(.system(size: 13, weight: selected ? .medium : .regular))
-                    .foregroundStyle(muted ? .secondary : .primary)
+                    .font(selected ? Theme.emphasis : Theme.body)
+                    .foregroundStyle(muted ? Theme.muted : Theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(selected ? Theme.accent : Theme.muted)
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .frame(height: 28)
             .contentShape(Rectangle())
             .background(
-                selected ? AnyShapeStyle(.quaternary) : hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
-                in: RoundedRectangle(cornerRadius: 6)
+                selected ? Theme.selected : hovering ? Theme.hover : .clear,
+                in: RoundedRectangle(cornerRadius: Theme.radius)
             )
         }
         .buttonStyle(.plain)

@@ -56,13 +56,13 @@ private struct AccountRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(active ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary))
-                    .frame(width: 30, height: 30)
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(active ? Theme.accent : Theme.selected)
+                    .frame(width: 26, height: 26)
                     .overlay(
                         Text(String(AccountName.display(email).prefix(1)))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(active ? .white : Theme.muted)
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(AccountName.display(email)).font(.system(size: 13, weight: .semibold))
@@ -71,7 +71,7 @@ private struct AccountRow: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.orange)
                     } else {
-                        Text(email).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(email).font(.system(size: 11)).foregroundStyle(Theme.muted)
                     }
                 }
                 .lineLimit(1)
@@ -79,10 +79,10 @@ private struct AccountRow: View {
                 if unread > 0 {
                     Text(unread > 99 ? "99+" : "\(unread)")
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 if active {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
                 } else if let shortcut, hovering {
                     Text(shortcut).font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
@@ -90,7 +90,7 @@ private struct AccountRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-            .background(hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -116,7 +116,7 @@ private struct PopoverAction: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-            .background(hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

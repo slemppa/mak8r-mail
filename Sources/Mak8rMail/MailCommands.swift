@@ -36,6 +36,8 @@ struct MailCommands: Commands {
                 .keyboardShortcut("f")
             Button("Päivitä") { Task { await app.refreshNow() } }
                 .keyboardShortcut("r")
+            Button("Näytä/piilota sivupalkki") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }
+                .keyboardShortcut("s", modifiers: [.command, .control])
             Divider()
             if app.accounts.emails.count > 1 {
                 Divider()

@@ -4,24 +4,38 @@ import SwiftUI
 struct MainView: View {
     @Environment(AppModel.self) private var app
     let store: MailStore
+    @AppStorage("sidebarVisible") private var sidebarVisible = true
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(store: store)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
-        } detail: {
+        // Own layout rather than NavigationSplitView: macOS 26 draws that sidebar as a floating
+        // translucent panel, while this app wants a flat Notion/Linear-style column.
+        HStack(spacing: 0) {
+            if sidebarVisible {
+                SidebarView(store: store)
+                    .frame(width: 236)
+                    .background(Theme.sidebar)
+                Hairline(vertical: true)
+            }
             ThreadListView(store: store)
+                .background(Theme.background)
         }
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
         .navigationTitle(store.activeTitle)
         .toolbar(removing: .title)
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbar(removing: .sidebarToggle)
+        .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in
+            withAnimation(.easeOut(duration: 0.15)) { sidebarVisible.toggle() }
+        }
         .overlay(alignment: .top) {
             if store.isOffline {
                 Label("Ei yhteyttä – näytetään välimuistissa olevat viestit", systemImage: "wifi.slash")
-                    .font(.callout)
-                    .padding(.horizontal, 14)
+                    .font(Theme.meta)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(.thinMaterial, in: Capsule())
+                    .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.radius))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -29,10 +43,11 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
                 Text(toast)
-                    .font(.callout)
-                    .padding(.horizontal, 16)
+                    .font(Theme.body)
+                    .foregroundStyle(Theme.background)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(Theme.text, in: RoundedRectangle(cornerRadius: Theme.radius))
                     .padding(.bottom, 20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -65,6 +80,8 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 560)
+        .background(Theme.background)
+        .tint(Theme.accent)
         .background(WindowAccessor { app.mainWindow = $0 })
         .onAppear {
             app.openComposeWindow = { id in openWindow(id: "compose", value: id) }
@@ -86,4 +103,8 @@ struct RootView: View {
             Text("Ne jäivät kesken edellisellä kerralla.")
         }
     }
+}
+
+extension Notification.Name {
+    static let toggleSidebar = Notification.Name("fi.mak8r.mail.toggleSidebar")
 }

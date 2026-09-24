@@ -10,8 +10,11 @@ struct ThreadListView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .trailing) {
-                list
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    header
+                    list
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if store.isPeekOpen {
                     PeekView(store: store, width: peekWidth(total: geo.size.width)) { newWidth in
@@ -22,31 +25,25 @@ struct ThreadListView: View {
             }
             .animation(.easeOut(duration: 0.18), value: store.isPeekOpen)
         }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Text(store.activeTitle)
-                    .font(.system(size: 15, weight: .semibold))
-                    .padding(.leading, 12)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible)
-            ToolbarItem {
-                if !store.checkedIDs.isEmpty {
-                    BulkToolbar(store: store)
-                } else if store.isPeekOpen {
-                    PeekToolbar(store: store)
-                } else if store.isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button {
-                        Task { await app.refreshNow() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .help("Päivitä (⌘R)")
-                }
+    }
+
+    /// Title row at the height of the window buttons; actions on the right.
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text(store.activeTitle)
+                .font(Theme.title)
+            Spacer()
+            if !store.checkedIDs.isEmpty {
+                BulkToolbar(store: store)
+            } else if store.isLoading {
+                ProgressView().controlSize(.small)
+            } else {
+                IconButton(symbol: "arrow.clockwise", help: "Päivitä (⌘R)") { await app.refreshNow() }
             }
         }
+        .padding(.leading, 24)
+        .padding(.trailing, 14)
+        .frame(height: 44)
     }
 
     /// ⌘-click toggles, ⇧-click extends the multi-selection, a plain click opens the thread.
@@ -73,12 +70,11 @@ struct ThreadListView: View {
                     let groups = ThreadGrouping.groups(store.threads)
                     ForEach(groups) { group in
                         Text(group.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, group.id == groups.first?.id ? 4 : 22)
-                            .padding(.bottom, 8)
+                            .font(Theme.meta.weight(.medium))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.top, group.id == groups.first?.id ? 6 : 20)
+                            .padding(.bottom, 4)
                             .padding(.horizontal, 12)
-                        Divider().padding(.horizontal, 12)
                         ForEach(group.threads) { thread in
                             ThreadRow(
                                 thread: thread,
@@ -97,7 +93,7 @@ struct ThreadListView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 40)
             }
             .overlay {
@@ -129,35 +125,35 @@ struct ThreadRow: View {
             leading
             HStack(spacing: 5) {
                 Text(thread.sender)
-                    .fontWeight(thread.isUnread ? .semibold : .regular)
+                    .font(thread.isUnread ? Theme.emphasis : Theme.body)
                     .lineLimit(1)
                 if thread.messageCount > 1 {
-                    Text("\(thread.messageCount)").foregroundStyle(.tertiary)
+                    Text("\(thread.messageCount)").font(Theme.meta).foregroundStyle(Theme.muted)
                 }
             }
-            .frame(width: 210, alignment: .leading)
+            .frame(width: 200, alignment: .leading)
             Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                .foregroundStyle(thread.isUnread ? .primary : .secondary)
+                .foregroundStyle(thread.isUnread ? Theme.text : Theme.muted)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if thread.hasAttachments {
-                Image(systemName: "paperclip").foregroundStyle(.tertiary)
+                Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
             if thread.isStarred {
-                Image(systemName: "star.fill").foregroundStyle(.yellow).font(.system(size: 11))
+                Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent)
             }
             Text(RelativeDate.format(thread.date))
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 52, alignment: .trailing)
+                .font(Theme.meta.monospacedDigit())
+                .foregroundStyle(Theme.muted)
+                .frame(width: 48, alignment: .trailing)
         }
-        .font(.system(size: 13))
+        .font(Theme.body)
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .frame(height: 32)
         .contentShape(Rectangle())
         .background(
-            checked || selected ? AnyShapeStyle(Color.accentColor.opacity(checked ? 0.16 : 0.12)) : hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
-            in: RoundedRectangle(cornerRadius: 6)
+            checked ? Theme.checked : selected ? Theme.selected : hovering ? Theme.hover : .clear,
+            in: RoundedRectangle(cornerRadius: Theme.radius)
         )
         .onHover { hovering = $0 }
     }
@@ -167,15 +163,15 @@ struct ThreadRow: View {
     private var leading: some View {
         if checked || selecting || hovering {
             Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 14))
-                .foregroundStyle(checked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                .font(.system(size: 13, weight: .light))
+                .foregroundStyle(checked ? Theme.accent : Theme.muted)
                 .frame(width: 16, height: 16)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onToggleCheck)
                 .help("Valitse (x)")
         } else {
             Circle()
-                .fill(thread.isUnread ? Color.accentColor : .clear)
+                .fill(thread.isUnread ? Theme.accent : .clear)
                 .frame(width: 6, height: 6)
                 .frame(width: 16, height: 16)
         }
@@ -189,27 +185,39 @@ struct BulkToolbar: View {
     var body: some View {
         HStack(spacing: 2) {
             Text(store.checkedIDs.count == 1 ? "1 valittu" : "\(store.checkedIDs.count) valittu")
-                .font(.system(size: 13, weight: .medium))
-                .padding(.horizontal, 8)
-            button("archivebox", "Arkistoi (e)") { await store.archive() }
-            button("trash", "Roskakoriin (#)") { await store.trash() }
-            button("star", "Tähti (s)") { await store.toggleStar() }
-            button("envelope.open", "Merkitse luetuksi (⇧I)") { await store.markRead() }
-            button("envelope.badge", "Merkitse lukemattomaksi (⇧U)") { await store.markUnread() }
-            Divider().frame(height: 16).padding(.horizontal, 6)
-            button("xmark", "Tyhjennä valinta (esc)") { store.clearChecked() }
+                .font(Theme.meta.weight(.medium))
+                .foregroundStyle(Theme.muted)
+                .padding(.trailing, 6)
+            IconButton(symbol: "archivebox", help: "Arkistoi (e)") { await store.archive() }
+            IconButton(symbol: "trash", help: "Roskakoriin (#)") { await store.trash() }
+            IconButton(symbol: "star", help: "Tähti (s)") { await store.toggleStar() }
+            IconButton(symbol: "envelope.open", help: "Merkitse luetuksi (⇧I)") { await store.markRead() }
+            IconButton(symbol: "envelope.badge", help: "Merkitse lukemattomaksi (⇧U)") { await store.markUnread() }
+            Hairline(vertical: true).frame(height: 14).padding(.horizontal, 6)
+            IconButton(symbol: "xmark", help: "Tyhjennä valinta (esc)") { store.clearChecked() }
         }
     }
+}
 
-    private func button(_ symbol: String, _ help: String, action: @escaping @MainActor () async -> Void) -> some View {
+/// Small borderless icon button with hover background, used in headers and toolbars.
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    var tint: Color? = nil
+    let action: @MainActor () async -> Void
+    @State private var hovering = false
+
+    var body: some View {
         Button { Task { await action() } } label: {
             Image(systemName: symbol)
                 .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
+                .foregroundStyle(tint ?? Theme.muted)
+                .frame(width: 26, height: 26)
+                .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .help(help)
     }
 }

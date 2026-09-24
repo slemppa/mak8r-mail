@@ -95,17 +95,17 @@ public enum ThreadHTML {
     }
 
     static let css = """
-    :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --bg: #ffffff; --link: #0a64d8; }
-    @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #98989f; --line: #38383a; --bg: #1e1e1e; --link: #4ea1ff; } }
-    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, BlinkMacSystemFont, sans-serif; }
+    :root { color-scheme: light dark; --fg: #1F1F1F; --muted: #8C8C8C; --line: #EDEDEB; --bg: #FFFFFF; --link: #9A5145; --chip: #EBEBE9; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #E6E6E6; --muted: #7D7D7D; --line: #242426; --bg: #0F0F10; --link: #C46A5A; --chip: #232325; } }
+    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13.5px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; }
     body { padding: 4px 24px 40px; }
     a { color: var(--link); }
     details.msg { border-bottom: 1px solid var(--line); padding: 14px 0; }
     details.msg:last-child { border-bottom: none; }
     summary { list-style: none; cursor: default; }
     summary::-webkit-details-marker { display: none; }
-    .avatar { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--line); color: var(--muted); font-size: 12px; font-weight: 600; margin-right: 10px; vertical-align: middle; }
-    .from { font-weight: 600; }
+    .avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 600; margin-right: 10px; vertical-align: middle; }
+    .from { font-weight: 500; }
     .addr { color: var(--muted); font-size: 12px; }
     .date { float: right; color: var(--muted); font-size: 12px; }
     .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 2px 0 0 36px; }
@@ -114,7 +114,7 @@ public enum ThreadHTML {
     .text { white-space: pre-wrap; word-wrap: break-word; }
     iframe.html { width: 100%; border: 0; min-height: 60px; background: #fff; border-radius: 6px; display: block; }
     ul.attachments { list-style: none; padding: 0; margin: 14px 0 0; font-size: 13px; }
-    ul.attachments li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+    ul.attachments li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
     .size { color: var(--muted); margin-right: 8px; }
     """
 }

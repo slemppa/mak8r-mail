@@ -12,19 +12,23 @@ struct PeekView: View {
     var body: some View {
         HStack(spacing: 0) {
             resizeHandle
-            content
-                .background(.background)
+            VStack(spacing: 0) {
+                PeekToolbar(store: store)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                content
+            }
+            .background(Theme.background)
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
-        .background(.background)
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.10), radius: 16, x: -3)
+        .background(Theme.background)
     }
 
     private var resizeHandle: some View {
         Rectangle()
-            .fill(Color(nsColor: .separatorColor))
+            .fill(Theme.line)
             .frame(width: 1)
             .overlay(Color.clear.frame(width: 8).contentShape(Rectangle()))
             .onHover { inside in
@@ -47,13 +51,14 @@ struct PeekView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .textSelection(.enabled)
                     Spacer()
                     if !app.remoteContentAllowed.contains(thread.id), thread.messages.contains(where: { $0.htmlBody != nil }) {
                         Button("Näytä kuvat") { app.remoteContentAllowed.insert(thread.id) }
-                            .buttonStyle(.link)
-                            .font(.callout)
+                            .buttonStyle(.plain)
+                            .font(Theme.meta)
+                            .foregroundStyle(Theme.accent)
                     }
                 }
                 .padding(.horizontal, 24)

@@ -115,6 +115,14 @@ import WebKit
         let html = ThreadHTML.document(for: MailThread(id: "t", messages: [m]), me: "me@x.fi")
         #expect(html.contains("<span class=\"avatar\">M</span>"))
     }
+
+    @Test func cssUsesAppThemeColours() {
+        let css = ThreadHTML.css
+        #expect(css.contains("--bg: #FFFFFF") && css.contains("--bg: #0F0F10"))
+        #expect(css.contains("--fg: #1F1F1F") && css.contains("--fg: #E6E6E6"))
+        #expect(css.contains("--line: #EDEDEB") && css.contains("--line: #242426"))
+        #expect(css.contains("--link: #9A5145") && css.contains("--link: #C46A5A"))
+    }
 }
 
 @MainActor
