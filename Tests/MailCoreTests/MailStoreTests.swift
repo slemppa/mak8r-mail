@@ -448,4 +448,95 @@ import Testing
         #expect(store.openThread?.id == "b")
         #expect(store.isPeekOpen)
     }
+
+    // MARK: - Multi-select
+
+    @Test func toggleAndRangeSelection() async {
+        let store = await makeStore(threads: ["a", "b", "c", "d", "e"])
+        store.toggleChecked("b")
+        #expect(store.checkedIDs == ["b"])
+        store.checkRange(to: "d")
+        #expect(store.checkedIDs == ["b", "c", "d"])
+        store.toggleChecked("c")
+        #expect(store.checkedIDs == ["b", "d"])
+    }
+
+    @Test func checkAllAndClear() async {
+        let store = await makeStore()
+        store.checkAll()
+        #expect(store.checkedIDs == ["a", "b", "c"])
+        store.clearChecked()
+        #expect(store.checkedIDs.isEmpty)
+    }
+
+    @Test func checkingClosesPeek() async {
+        let store = await makeStore()
+        await store.select(threadID: "a")
+        store.toggleChecked("b")
+        #expect(store.isPeekOpen == false)
+    }
+
+    @Test func bulkArchiveRemovesAllAndUndoRestores() async {
+        let store = await makeStore()
+        store.toggleChecked("a")
+        store.toggleChecked("c")
+        await store.archive()
+        #expect(ids(store) == ["b"])
+        #expect(store.checkedIDs.isEmpty)
+        #expect(Set(api.mutatingCalls) == ["modify a + -INBOX", "modify c + -INBOX"])
+        await store.undo()
+        #expect(ids(store) == ["a", "b", "c"])
+        #expect(api.mutatingCalls.filter { $0.hasSuffix("+INBOX -") }.count == 2)
+    }
+
+    @Test func bulkPartialFailureRestoresOnlyFailed() async {
+        api.update { $0.failingThreads = ["b"] }
+        let store = await makeStore()
+        store.checkAll()
+        await store.archive()
+        #expect(ids(store) == ["b"])
+        #expect(store.toast == "1/3 epäonnistui")
+        await store.undo()                      // undo covers only the two that succeeded
+        #expect(ids(store) == ["a", "b", "c"])
+    }
+
+    @Test func bulkTrash() async {
+        let store = await makeStore()
+        store.toggleChecked("b")
+        store.toggleChecked("c")
+        await store.trash()
+        #expect(ids(store) == ["a"])
+        #expect(Set(api.mutatingCalls) == ["trash b", "trash c"])
+    }
+
+    @Test func bulkStarStarsAllUnlessAllStarred() async {
+        api.addThread("s", labels: [GmailLabel.inbox, GmailLabel.starred])
+        let store = await makeStore()           // a b c s
+        store.toggleChecked("a")
+        store.toggleChecked("s")
+        await store.toggleStar()
+        #expect(store.threads.filter(\.isStarred).map(\.id).sorted() == ["a", "s"])
+        await store.toggleStar()                // all starred now -> unstar all
+        #expect(store.threads.filter(\.isStarred).isEmpty)
+        #expect(store.checkedIDs == ["a", "s"])  // selection stays for star/read toggles
+    }
+
+    @Test func bulkMarkReadAndUnread() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore()
+        store.toggleChecked("a")
+        store.toggleChecked("u")
+        await store.markUnread()
+        #expect(store.threads.filter(\.isUnread).map(\.id).sorted() == ["a", "u"])
+        await store.markRead()
+        #expect(store.threads.filter(\.isUnread).isEmpty)
+    }
+
+    @Test func markReadOnSingleSelection() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        store.highlight(threadID: "u")
+        await store.markRead()
+        #expect(store.threads[0].isUnread == false)
+    }
 }

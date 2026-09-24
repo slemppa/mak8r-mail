@@ -13,6 +13,7 @@ final class FakeGmail: GmailAPI {
         var offline = false
         var threadDelays: [String: Duration] = [:]
         var summaryDelay: Duration?
+        var failingThreads: Set<String> = []
         var inboxUnread = 0
         var estimates: [String: Int] = [:]
         var sent: [(Data, String?)] = []
@@ -85,6 +86,7 @@ final class FakeGmail: GmailAPI {
 
     func modify(threadID: String, add: [String], remove: [String]) async throws {
         try record("modify \(threadID) +\(add.joined(separator: ",")) -\(remove.joined(separator: ","))", op: "modify")
+        if state.withLock({ $0.failingThreads.contains(threadID) }) { throw GmailError.http(500, "fail") }
         update { s in
             guard var t = s.threads[threadID] else { return }
             for i in t.messages.indices {
@@ -95,7 +97,10 @@ final class FakeGmail: GmailAPI {
         }
     }
 
-    func trash(threadID: String) async throws { try record("trash \(threadID)", op: "trash") }
+    func trash(threadID: String) async throws {
+        try record("trash \(threadID)", op: "trash")
+        if state.withLock({ $0.failingThreads.contains(threadID) }) { throw GmailError.http(500, "fail") }
+    }
     func untrash(threadID: String) async throws { try record("untrash \(threadID)", op: "untrash") }
 
     func send(raw: Data, threadID: String?) async throws {
