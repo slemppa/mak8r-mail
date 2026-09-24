@@ -135,7 +135,12 @@ struct SidebarView: View {
         ) {
             Task { await store.selectView(view.id) }
         }
-        .help(view.query)
+        .help(viewShortcut(view).map { "\($0) · \(view.query)" } ?? view.query)
+    }
+
+    private func viewShortcut(_ view: MailView) -> String? {
+        guard let i = store.views.firstIndex(where: { $0.id == view.id }), i < 9 else { return nil }
+        return "⌥\(i + 1)"
     }
 
     private var displayName: String {

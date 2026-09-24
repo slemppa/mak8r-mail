@@ -20,7 +20,7 @@ final class KeyboardMonitor {
             case 53: "\u{1b}"
             case 125 where !readingFocused: "j"
             case 126 where !readingFocused: "k"
-            default: event.characters ?? ""
+            default: (flags.contains(.option) ? event.charactersIgnoringModifiers : event.characters) ?? ""
             }
             guard let command = ShortcutMap.command(
                 for: characters,

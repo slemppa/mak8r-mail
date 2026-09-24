@@ -323,6 +323,8 @@ final class AppModel {
             if let id = store.selectedThreadID { store.toggleChecked(id) }
         case .checkAll: store.checkAll()
         case .markRead: await store.markRead()
+        case .view(let n):
+            if n <= store.views.count { await store.selectView(store.views[n - 1].id) }
         }
     }
 

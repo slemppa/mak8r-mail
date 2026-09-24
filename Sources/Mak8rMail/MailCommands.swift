@@ -41,14 +41,14 @@ struct MailCommands: Commands {
                 Divider()
                 ForEach(Array(app.accounts.emails.prefix(9).enumerated()), id: \.element) { index, email in
                     Button(email) { app.switchAccount(email) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 }
                 Divider()
             }
             if let store = app.store {
+                // ⌥1…9 is handled by KeyboardMonitor (not a menu shortcut) so ⌥2 still types "@" in text fields.
                 ForEach(Array(store.views.prefix(9).enumerated()), id: \.element.id) { index, view in
-                    Button(view.name) { Task { await store.selectView(view.id) } }
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                    Button("\(view.name)    ⌥\(index + 1)") { Task { await store.selectView(view.id) } }
                 }
             }
         }

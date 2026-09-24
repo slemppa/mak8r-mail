@@ -17,6 +17,13 @@ import Testing
         #expect(ShortcutMap.command(for: "e", command: false, control: false, option: true) == nil)
     }
 
+    @Test func optionDigitSwitchesView() {
+        #expect(ShortcutMap.command(for: "1", command: false, control: false, option: true) == .view(1))
+        #expect(ShortcutMap.command(for: "9", command: false, control: false, option: true) == .view(9))
+        #expect(ShortcutMap.command(for: "0", command: false, control: false, option: true) == nil)
+        #expect(ShortcutMap.command(for: "e", command: false, control: false, option: true) == nil)
+    }
+
     @Test func commandAChecksAll() {
         #expect(ShortcutMap.command(for: "a", command: true, control: false, option: false) == .checkAll)
     }

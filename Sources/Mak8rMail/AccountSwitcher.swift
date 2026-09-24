@@ -15,7 +15,7 @@ struct AccountSwitcher: View {
                     unread: app.sessions.first { $0.email == email }?.monitor.unreadCount ?? 0,
                     active: email == app.accounts.active,
                     expired: app.expired.contains(email),
-                    shortcut: index < 9 ? "⌘⌥\(index + 1)" : nil
+                    shortcut: index < 9 ? "⌘\(index + 1)" : nil
                 ) {
                     app.switchAccount(email)
                     isPresented = false

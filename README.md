@@ -64,7 +64,8 @@ Toimivat pääikkunassa, kun et kirjoita tekstikenttään.
 | `s` | tähti päälle/pois | `/`, `⌘F` | haku |
 | `#` | roskakoriin | `⌘↩` | lähetä |
 | `⇧U` | merkitse lukemattomaksi | `⌘Z` | kumoa edellinen toiminto |
-| `⌘1…9` | vaihda näkymää | `⌘R` | päivitä |
+| `⌥1…9` | vaihda näkymää | `⌘R` | päivitä |
+| `⌘1…9` | vaihda tiliä | `x` / `⌘A` | valitse / valitse kaikki |
 | `⌘N` | uusi viesti | `⌘⇧A` | lisää liite |
 
 ## Tiedostot
