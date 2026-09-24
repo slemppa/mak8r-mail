@@ -12,10 +12,12 @@ public struct Draft: Codable, Identifiable, Hashable, Sendable {
     public var references: String?
     public var attachments: [DraftAttachment]
     public var updatedAt: Date
+    /// Sending account; nil in drafts saved before multiple accounts.
+    public var account: String?
 
     public init(id: UUID = UUID(), to: String = "", cc: String = "", bcc: String = "", subject: String = "", body: String = "",
                 threadID: String? = nil, inReplyTo: String? = nil, references: String? = nil,
-                attachments: [DraftAttachment] = [], updatedAt: Date = Date()) {
+                attachments: [DraftAttachment] = [], updatedAt: Date = Date(), account: String? = nil) {
         self.id = id
         self.to = to
         self.cc = cc
@@ -27,6 +29,7 @@ public struct Draft: Codable, Identifiable, Hashable, Sendable {
         self.references = references
         self.attachments = attachments
         self.updatedAt = updatedAt
+        self.account = account
     }
 
     /// Everything the user edits; excludes identity and timestamps.

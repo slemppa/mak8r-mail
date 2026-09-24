@@ -43,6 +43,10 @@ public struct ViewsConfigStore: Sendable {
 
     public static var defaultURL: URL { AppPaths.supportDirectory.appendingPathComponent("views.json") }
 
+    public static func url(for email: String) -> URL {
+        AppPaths.supportDirectory.appendingPathComponent("views-\(email.lowercased()).json")
+    }
+
     public static var defaults: [MailView] {
         [
             MailView(name: "Inbox", query: "in:inbox", icon: "tray"),

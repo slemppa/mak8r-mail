@@ -37,6 +37,16 @@ public final class KeychainTokenStore: TokenStore {
     private let service: String
     private let account: String
 
+    /// Keychain account holding the token of one Gmail account.
+    public static func accountName(for email: String) -> String { "google-oauth:\(email.lowercased())" }
+
+    public static func forAccount(_ email: String) -> KeychainTokenStore {
+        KeychainTokenStore(account: accountName(for: email))
+    }
+
+    /// Where the single-account release kept its token.
+    public static let legacyAccountName = "google-oauth"
+
     public init(service: String = "fi.mak8r.mail", account: String = "google-oauth") {
         self.service = service
         self.account = account
