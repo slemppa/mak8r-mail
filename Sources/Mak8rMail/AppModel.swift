@@ -35,6 +35,29 @@ final class AppModel {
 
     /// Threads for which the user chose "Näytä kuvat".
     var remoteContentAllowed: Set<String> = []
+
+    /// The sender whose trust decides remote images: the latest message not sent by me.
+    func imageSender(of thread: MailThread) -> String? {
+        thread.messages.last { !($0.from?.matches(me ?? "") ?? false) }?.from?.email
+    }
+
+    func imagesAllowed(in thread: MailThread) -> Bool {
+        if remoteContentAllowed.contains(thread.id) { return true }
+        switch settings.app.remoteImages {
+        case .always: return true
+        case .block: return false
+        case .allowFromSenders:
+            guard let me, let sender = imageSender(of: thread) else { return false }
+            return settings.account(me).trustsImages(from: sender)
+        }
+    }
+
+    func trustImages(from sender: String) {
+        guard let me else { return }
+        settings.updateAccount(me) { account in
+            if !account.trustsImages(from: sender) { account.trustedImageSenders.append(sender.lowercased()) }
+        }
+    }
     /// Incremented to ask the sidebar search field to take focus.
     var searchFocusRequest = 0
     /// Drafts opened in compose windows, keyed by draft id.

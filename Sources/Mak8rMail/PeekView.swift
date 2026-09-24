@@ -44,24 +44,30 @@ struct PeekView: View {
     @ViewBuilder
     private var content: some View {
         if let thread = store.openThread {
+            let allowImages = app.imagesAllowed(in: thread)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
                         .font(.system(size: 17, weight: .semibold))
                         .textSelection(.enabled)
                     Spacer()
-                    if !app.remoteContentAllowed.contains(thread.id), thread.messages.contains(where: { $0.htmlBody != nil }) {
+                    if !allowImages, thread.messages.contains(where: { $0.htmlBody != nil }) {
                         Button("Näytä kuvat") { app.remoteContentAllowed.insert(thread.id) }
                             .buttonStyle(.link)
                             .font(.callout)
+                        if app.settings.app.remoteImages == .allowFromSenders, let sender = app.imageSender(of: thread) {
+                            Button("Salli aina lähettäjältä \(sender)") { app.trustImages(from: sender) }
+                                .buttonStyle(.link)
+                                .font(.callout)
+                        }
                     }
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 ThreadWebView(
-                    html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: app.remoteContentAllowed.contains(thread.id)),
-                    allowRemoteContent: app.remoteContentAllowed.contains(thread.id),
+                    html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: allowImages),
+                    allowRemoteContent: allowImages,
                     onAttachment: { action in
                         Task { await AttachmentActions.perform(action, thread: thread, app: app) }
                     },
