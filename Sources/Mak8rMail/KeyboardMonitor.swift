@@ -18,11 +18,12 @@ final class KeyboardMonitor {
             let characters: String = switch event.keyCode {
             case 36, 76: "\r"
             case 53: "\u{1b}"
-            case 125 where !readingFocused: "j"
-            case 126 where !readingFocused: "k"
+            case 125 where !readingFocused: ShortcutMap.downArrow
+            case 126 where !readingFocused: ShortcutMap.upArrow
+            case 125, 126: ""
             default: event.characters ?? ""
             }
-            guard let command = ShortcutMap.command(
+            guard let command = ShortcutMap(keys: app.settings.app.shortcuts).command(
                 for: characters,
                 command: flags.contains(.command),
                 control: flags.contains(.control),

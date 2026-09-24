@@ -20,13 +20,10 @@ public struct ComposeController: Sendable {
 
     /// Builds, size-checks and sends the draft. The local draft file is removed only after Gmail accepts it.
     public func send(_ draft: Draft, from me: String) async throws {
+        try Self.validate(draft)
         let to = AddressParser.parseList(draft.to)
         let cc = AddressParser.parseList(draft.cc)
         let bcc = AddressParser.parseList(draft.bcc)
-        guard !(to + cc + bcc).isEmpty else { throw ComposeError.noRecipients }
-        if let invalid = (to + cc + bcc).first(where: { !$0.isValid }) {
-            throw ComposeError.invalidAddress(invalid.email)
-        }
 
         var attachments: [OutgoingAttachment] = []
         var estimatedSize = draft.body.utf8.count
@@ -64,6 +61,15 @@ public struct ComposeController: Sendable {
         guard raw.count <= MessageBuilder.maxRawSize else { throw ComposeError.tooLarge }
         try await api.send(raw: raw, threadID: draft.threadID)
         drafts.delete(id: draft.id)
+    }
+
+    /// Checks the recipients; run before an undo-send delay so mistakes show up at once.
+    public static func validate(_ draft: Draft) throws {
+        let all = AddressParser.parseList(draft.to) + AddressParser.parseList(draft.cc) + AddressParser.parseList(draft.bcc)
+        guard !all.isEmpty else { throw ComposeError.noRecipients }
+        if let invalid = all.first(where: { !$0.isValid }) {
+            throw ComposeError.invalidAddress(invalid.email)
+        }
     }
 
     public static func mimeType(forFilename filename: String) -> String {

@@ -27,16 +27,32 @@ struct MainView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let toast = store.toast {
-                Text(toast)
+            VStack(spacing: 8) {
+                ForEach(app.pendingSends.items) { item in
+                    HStack(spacing: 12) {
+                        ProgressView().controlSize(.small)
+                        Text("Lähetetään…")
+                        Button("Peru") { app.undoSend(item.id) }
+                            .buttonStyle(.link)
+                    }
                     .font(.callout)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if let toast = store.toast {
+                    Text(toast)
+                        .font(.callout)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .padding(.bottom, 20)
         }
+        .animation(.easeOut(duration: 0.2), value: app.pendingSends.items.map(\.id))
         .animation(.easeOut(duration: 0.2), value: store.toast)
         .animation(.easeOut(duration: 0.2), value: store.isOffline)
         .task(id: store.toast) {

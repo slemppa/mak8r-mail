@@ -59,3 +59,11 @@ struct AttachmentDTO: Codable, Sendable {
     var data: String?
     var size: Int?
 }
+
+struct SendAsListDTO: Codable, Sendable {
+    struct Entry: Codable, Sendable {
+        var sendAsEmail: String
+        var signature: String?
+    }
+    var sendAs: [Entry]?
+}

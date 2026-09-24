@@ -12,6 +12,16 @@ public struct ThreadPage: Sendable, Equatable {
     }
 }
 
+public struct SendAsSignature: Sendable, Equatable {
+    public var email: String
+    public var html: String
+
+    public init(email: String, html: String) {
+        self.email = email
+        self.html = html
+    }
+}
+
 public enum GmailError: Error, Equatable, Sendable {
     case http(Int, String)
     case offline
@@ -30,4 +40,5 @@ public protocol GmailAPI: Sendable {
     func attachmentData(messageID: String, attachmentID: String) async throws -> Data
     func inboxUnreadCount() async throws -> Int
     func unreadEstimate(query: String) async throws -> Int
+    func sendAsSignatures() async throws -> [SendAsSignature]
 }
