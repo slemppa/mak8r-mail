@@ -1,5 +1,5 @@
 /// Gmail-style single-key shortcuts (spec §3.4).
-public enum MailCommand: Sendable, Equatable {
+public enum MailCommand: String, Sendable, Equatable, Codable, CaseIterable {
     case next, previous, open, back
     case archive, star, trash, markUnread
     case reply, replyAll, forward, compose, search
@@ -29,4 +29,12 @@ public enum ShortcutMap {
         default: return nil
         }
     }
+}
+
+extension ShortcutMap {
+    public static let defaults: [String: MailCommand] = [
+        "j": .next, "k": .previous, "o": .open, "u": .back,
+        "e": .archive, "s": .star, "#": .trash, "U": .markUnread,
+        "r": .reply, "a": .replyAll, "f": .forward, "c": .compose, "/": .search,
+    ]
 }
