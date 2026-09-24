@@ -1,7 +1,12 @@
+#if os(macOS)
 import AppKit
+import ServiceManagement
+#else
+import UIKit
+import UserNotifications
+#endif
 import MailCore
 import Observation
-import ServiceManagement
 
 @MainActor @Observable
 final class AppModel {
@@ -64,7 +69,9 @@ final class AppModel {
     let composeDock = ComposeDock()
 
     var detailFocusRequest = 0
+    #if os(macOS)
     @ObservationIgnored weak var mainWindow: NSWindow?
+    #endif
 
     @ObservationIgnored private let config: OAuthConfig?
     @ObservationIgnored private let accountsStore = AccountListStore(fileURL: AccountListStore.defaultURL)
@@ -163,7 +170,9 @@ final class AppModel {
         guard !backgroundStarted else { return }
         backgroundStarted = true
         await notifier.requestPermission()
+        #if os(macOS)
         enableLaunchAtLoginOnce()
+        #endif
         lastRefresh = Date()
         startAutoRefresh()
     }
@@ -207,9 +216,15 @@ final class AppModel {
             let pending = MemoryTokenStore()
             let auth = GoogleAuth(config: config, store: pending, transport: URLSessionTransport())
             do {
+                #if os(macOS)
                 try await auth.signIn { url in
                     await MainActor.run { _ = NSWorkspace.shared.open(url) }
                 }
+                #else
+                try await auth.signIn(redirectURI: config.mobileRedirectURI) { url in
+                    try await WebAuth.authenticate(url: url, callbackScheme: config.reversedClientIDScheme)
+                }
+                #endif
                 let email = try await LiveGmailClient(auth: auth).profileEmail().lowercased()
                 guard let tokens = await auth.currentTokens() else { throw AuthError.badResponse }
                 KeychainTokenStore.forAccount(email).save(tokens)
@@ -266,8 +281,13 @@ final class AppModel {
                 await self?.refreshNow()
             }
         }
+        #if os(macOS)
+        let didBecomeActive = NSApplication.didBecomeActiveNotification
+        #else
+        let didBecomeActive = UIApplication.didBecomeActiveNotification
+        #endif
         activationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            forName: didBecomeActive, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self, Date().timeIntervalSince(self.lastRefresh) > 10 else { return }
@@ -307,7 +327,11 @@ final class AppModel {
 
     private func updateDockBadge() {
         let count = settings.app.dockBadge ? totalUnread : 0
+        #if os(macOS)
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+        #else
+        UNUserNotificationCenter.current().setBadgeCount(count)
+        #endif
     }
 
     // MARK: - Settings
@@ -333,6 +357,7 @@ final class AppModel {
         }
     }
 
+    #if os(macOS)
     var launchAtLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {
@@ -351,6 +376,7 @@ final class AppModel {
         UserDefaults.standard.set(true, forKey: key)
         launchAtLogin = true
     }
+    #endif
 
     // MARK: - Commands
 

@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import MailCore
 import UserNotifications
 
@@ -51,7 +53,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let threadID = info["threadID"] as? String
         let account = (info["account"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         await MainActor.run {
+            #if os(macOS)
             NSApp.activate()
+            #endif
             self.onOpenThread?(threadID, account)
         }
     }

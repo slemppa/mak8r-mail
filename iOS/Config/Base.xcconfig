@@ -1,0 +1,3 @@
+// Yhteiset asetukset iOS-projektille. Omat tunnukset ja Apple-tiimi tulevat
+// tiedostosta Config/Secrets.xcconfig, jota ei viedä gitiin.
+#include? "../../Config/Secrets.xcconfig"

@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .executable(name: "Mak8rMail", targets: ["Mak8rMail"]),
+        .library(name: "MailCore", targets: ["MailCore"]),
     ],
     targets: [
         .target(name: "MailCore"),

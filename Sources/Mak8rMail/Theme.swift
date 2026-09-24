@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import SwiftUI
 
 /// Minimal Notion/Linear-style palette: neutral greys, Mak8r terracotta as the only accent.
@@ -13,12 +17,20 @@ enum Theme {
     static let selected = dynamic(light: 0xEBEBE9, dark: 0x232325)
     static let checked = dynamic(light: 0xF6ECEA, dark: 0x2A1C19)
 
+    #if os(macOS)
     static let body = Font.system(size: 13)
     static let meta = Font.system(size: 12)
     static let emphasis = Font.system(size: 13, weight: .medium)
     static let title = Font.system(size: 14, weight: .semibold)
+    #else
+    static let body = Font.system(size: 16)
+    static let meta = Font.system(size: 14)
+    static let emphasis = Font.system(size: 16, weight: .medium)
+    static let title = Font.system(size: 17, weight: .semibold)
+    #endif
     static let radius: CGFloat = 6
 
+    #if os(macOS)
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
@@ -30,6 +42,19 @@ enum Theme {
             )
         })
     }
+    #else
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: 1
+            )
+        })
+    }
+    #endif
 }
 
 /// Thin 1 px rule in the theme's line colour.

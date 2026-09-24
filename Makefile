@@ -7,7 +7,7 @@ CLIENT_SECRET := $(shell [ -f $(SECRETS) ] && sed -n 's/^GOOGLE_CLIENT_SECRET *=
 # A stable identity keeps the Keychain sign-in valid across rebuilds; ad-hoc signatures change every build.
 SIGN_IDENTITY ?= $(shell security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)
 
-.PHONY: test app run install clean icon
+.PHONY: test app run install clean icon ios
 
 test:
 	swift test
@@ -36,6 +36,11 @@ install: app
 	rm -rf "/Applications/$(APP_NAME).app"
 	cp -R "$(APP)" "/Applications/$(APP_NAME).app"
 	@echo "Asennettu: /Applications/$(APP_NAME).app"
+
+# iPhone-sovellus: luo Xcode-projektin (vaatii `brew install xcodegen`) ja avaa sen.
+ios:
+	cd iOS && xcodegen generate
+	open iOS/Mak8rMail.xcodeproj
 
 icon:
 	rm -rf build/AppIcon.iconset
