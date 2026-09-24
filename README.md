@@ -53,7 +53,7 @@ käännöksen jälkeen kysyä kerran lupaa Keychainin käyttöön. Valitse *Alwa
 
 ## Pikanäppäimet
 
-Toimivat pääikkunassa, kun et kirjoita tekstikenttään.
+Toimivat pääikkunassa, kun et kirjoita tekstikenttään. Yhden näppäimen pikanäppäimiä voi vaihtaa kohdassa Asetukset → Pikanäppäimet.
 
 | Näppäin | Toiminto | Näppäin | Toiminto |
 |---|---|---|---|
@@ -67,11 +67,16 @@ Toimivat pääikkunassa, kun et kirjoita tekstikenttään.
 | `⌘1…9` | vaihda näkymää | `⌘R` | päivitä |
 | `⌘N` | uusi viesti | `⌘⇧A` | lisää liite |
 
+## Asetukset
+
+Asetuksissa (⌘,) ovat allekirjoitukset tileittäin (oma tai Gmailista tuotu), lähetyksen peruutus, liitevaroitus, etäkuvat, luetuksi merkitseminen, arkistoinnin jälkeinen valinta, ilmoitukset tileittäin sekä muokattavat pikanäppäimet.
+
 ## Tiedostot
 
 | Mitä | Missä |
 |---|---|
-| Näkymät | `~/Library/Application Support/Mak8rMail/views.json` |
+| Näkymät | `~/Library/Application Support/Mak8rMail/views-<tili>.json` |
+| Asetukset | `~/Library/Application Support/Mak8rMail/settings.json` ja `settings-<tili>.json` |
 | Keskeneräiset viestit | `~/Library/Application Support/Mak8rMail/drafts/` |
 | Esikatsellut liitteet | `~/Library/Caches/Mak8rMail/attachments/` |
 | Kirjautuminen | Keychain, palvelu `fi.mak8r.mail` |
