@@ -1,9 +1,11 @@
 import Foundation
 
 public enum ComposeFactory {
-    public static func new() -> Draft { Draft() }
+    public static func new(signature: Signature? = nil) -> Draft {
+        Draft(body: lead(signature), signatureID: signature?.id)
+    }
 
-    public static func reply(to message: Message, in thread: MailThread, me: String, all: Bool, timeZone: TimeZone = .current) -> Draft {
+    public static func reply(to message: Message, in thread: MailThread, me: String, all: Bool, signature: Signature? = nil, timeZone: TimeZone = .current) -> Draft {
         let fromMe = message.from?.matches(me) ?? false
         var to: [MailAddress]
         var cc: [MailAddress] = []
@@ -26,14 +28,15 @@ public enum ComposeFactory {
             to: to.map(\.rfc5322).joined(separator: ", "),
             cc: cc.map(\.rfc5322).joined(separator: ", "),
             subject: prefixed("Re:", message.subject),
-            body: "\n\n" + attribution(for: message, timeZone: timeZone) + "\n" + quote(message.plainTextForQuoting),
+            body: lead(signature) + "\n\n" + attribution(for: message, timeZone: timeZone) + "\n" + quote(message.plainTextForQuoting),
             threadID: thread.id,
             inReplyTo: message.messageIDHeader,
-            references: references.isEmpty ? nil : references
+            references: references.isEmpty ? nil : references,
+            signatureID: signature?.id
         )
     }
 
-    public static func forward(_ message: Message, in thread: MailThread, timeZone: TimeZone = .current) -> Draft {
+    public static func forward(_ message: Message, in thread: MailThread, signature: Signature? = nil, timeZone: TimeZone = .current) -> Draft {
         var header = ["", "", "---------- Välitetty viesti ----------"]
         if let from = message.from { header.append("Lähettäjä: \(from.rfc5322)") }
         header.append("Päivämäärä: \(finnishDate(message.date, timeZone: timeZone))")
@@ -42,9 +45,15 @@ public enum ComposeFactory {
         header.append("")
         return Draft(
             subject: prefixed("Fwd:", message.subject),
-            body: header.joined(separator: "\n") + "\n" + message.plainTextForQuoting,
-            attachments: message.attachments.map { .gmail($0) }
+            body: lead(signature) + header.joined(separator: "\n") + "\n" + message.plainTextForQuoting,
+            attachments: message.attachments.map { .gmail($0) },
+            signatureID: signature?.id
         )
+    }
+
+    /// Signature block placed before quoted or forwarded text, or "" without a signature.
+    private static func lead(_ signature: Signature?) -> String {
+        signature.map { "\n\n" + SignatureInserter.block($0) } ?? ""
     }
 
     public static func attribution(for message: Message, timeZone: TimeZone = .current) -> String {

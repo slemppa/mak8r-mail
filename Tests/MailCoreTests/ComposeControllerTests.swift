@@ -83,4 +83,10 @@ import Testing
         #expect(ComposeController.mimeType(forFilename: "a.PNG") == "image/png")
         #expect(ComposeController.mimeType(forFilename: "noext") == "application/octet-stream")
     }
+
+    @Test func validateChecksRecipientsWithoutSending() {
+        #expect(throws: ComposeError.noRecipients) { try ComposeController.validate(Draft(subject: "x")) }
+        #expect(throws: ComposeError.invalidAddress("foo")) { try ComposeController.validate(Draft(to: "foo")) }
+        #expect(throws: Never.self) { try ComposeController.validate(Draft(to: "a@b.fi")) }
+    }
 }

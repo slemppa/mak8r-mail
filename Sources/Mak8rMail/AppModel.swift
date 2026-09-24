@@ -16,6 +16,9 @@ final class AppModel {
     var signInError: String?
     @ObservationIgnored let notifier = Notifier()
     let drafts = DraftStore(directory: DraftStore.defaultDirectory)
+    let settings = SettingsStore.live()
+    /// Sent messages waiting out the undo-send delay.
+    @ObservationIgnored private(set) var pendingSends: PendingSends!
 
     /// One session per signed-in account, in sidebar order.
     private(set) var sessions: [AccountSession] = []
@@ -32,6 +35,29 @@ final class AppModel {
 
     /// Threads for which the user chose "Näytä kuvat".
     var remoteContentAllowed: Set<String> = []
+
+    /// The sender whose trust decides remote images: the latest message not sent by me.
+    func imageSender(of thread: MailThread) -> String? {
+        thread.messages.last { !($0.from?.matches(me ?? "") ?? false) }?.from?.email
+    }
+
+    func imagesAllowed(in thread: MailThread) -> Bool {
+        if remoteContentAllowed.contains(thread.id) { return true }
+        switch settings.app.remoteImages {
+        case .always: return true
+        case .block: return false
+        case .allowFromSenders:
+            guard let me, let sender = imageSender(of: thread) else { return false }
+            return settings.account(me).trustsImages(from: sender)
+        }
+    }
+
+    func trustImages(from sender: String) {
+        guard let me else { return }
+        settings.updateAccount(me) { account in
+            if !account.trustsImages(from: sender) { account.trustedImageSenders.append(sender.lowercased()) }
+        }
+    }
     /// Incremented to ask the sidebar search field to take focus.
     var searchFocusRequest = 0
     /// The in-window composer (bottom-right card / side peek).
@@ -50,11 +76,12 @@ final class AppModel {
 
     init() {
         config = OAuthConfig.fromBundle()
-        guard config != nil else {
-            phase = .missingConfig
-            return
-        }
-        phase = .signedOut
+        phase = config == nil ? .missingConfig : .signedOut
+        pendingSends = PendingSends(
+            send: { [weak self] draft in try await self?.deliver(draft) },
+            onFailure: { [weak self] draft, error in self?.reopenFailed(draft, error: error) }
+        )
+        guard config != nil else { return }
         notifier.onOpenThread = { [weak self] id, account in
             guard let self else { return }
             self.openMainWindow?()
@@ -87,6 +114,7 @@ final class AppModel {
         }
         signInError = nil
         accounts = list
+        settings.preload(list.emails)
         for email in list.emails {
             let session = AccountSession.live(email: email, config: config, drafts: drafts)
             sessions.append(session)
@@ -108,12 +136,14 @@ final class AppModel {
     }
 
     private func start(_ session: AccountSession) async {
+        applyReadingSettings(to: session.store)
         await session.store.start()
         _ = await session.monitor.check(me: session.email) // baseline: no notifications for mail already there
         if session.store.needsSignIn { markExpired(session.email) }
         updateDockBadge()
         // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
-        if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openFirstThread"),
+        let openFirst = settings.app.openFirstThread || UserDefaults.standard.bool(forKey: "openFirstThread")
+        if session.email == accounts.active, openFirst,
            let first = session.store.threads.first {
             await session.store.select(threadID: first.id)
         }
@@ -184,6 +214,7 @@ final class AppModel {
                 guard let tokens = await auth.currentTokens() else { throw AuthError.badResponse }
                 KeychainTokenStore.forAccount(email).save(tokens)
                 sessions.removeAll { $0.email == email }
+                settings.preload([email])
                 let session = AccountSession.live(email: email, config: config, drafts: drafts)
                 sessions.append(session)
                 sessions.sort { a, b in (accounts.emails.firstIndex(of: a.email) ?? .max) < (accounts.emails.firstIndex(of: b.email) ?? .max) }
@@ -251,7 +282,9 @@ final class AppModel {
         if let store, phase == .ready { await store.refresh() }
         for session in sessions where !expired.contains(session.email) {
             let events = await session.monitor.check(me: session.email)
-            notifier.post(events, account: sessions.count > 1 ? session.email : nil)
+            if settings.account(session.email).notificationsEnabled {
+                notifier.post(events, account: sessions.count > 1 ? session.email : nil, sound: settings.app.notificationSound)
+            }
             if session.store.needsSignIn { markExpired(session.email) }
         }
         updateDockBadge()
@@ -273,8 +306,31 @@ final class AppModel {
     }
 
     private func updateDockBadge() {
-        let count = totalUnread
+        let count = settings.app.dockBadge ? totalUnread : 0
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+    }
+
+    // MARK: - Settings
+
+    /// Pushes changed app settings to every account's store and the Dock.
+    func applySettings() {
+        for session in sessions { applyReadingSettings(to: session.store) }
+        updateDockBadge()
+    }
+
+    private func applyReadingSettings(to store: MailStore) {
+        store.markReadPolicy = settings.app.markRead
+        store.afterArchive = settings.app.afterArchive
+    }
+
+    var menuBarIconShown: Bool {
+        get { settings.app.menuBarIcon }
+        set {
+            // MenuBarExtra writes this binding on every scene update; writing an unchanged value
+            // would invalidate `settings.app`, re-run the scene body and loop forever.
+            guard settings.app.menuBarIcon != newValue else { return }
+            settings.app.menuBarIcon = newValue
+        }
     }
 
     var launchAtLogin: Bool {
@@ -325,9 +381,13 @@ final class AppModel {
             if let id = store.selectedThreadID { store.toggleChecked(id) }
         case .checkAll: store.checkAll()
         case .markRead: await store.markRead()
-        case .view(let n):
-            if n <= store.views.count { await store.selectView(store.views[n - 1].id) }
         }
+    }
+
+    /// ⌥1…9: the n-th view in the sidebar.
+    func switchView(_ n: Int) async {
+        guard let store, n >= 1, n <= store.views.count else { return }
+        await store.selectView(store.views[n - 1].id)
     }
 
     func openCompose(_ kind: ComposeKind) {
@@ -346,10 +406,52 @@ final class AppModel {
         openMainWindow?()
     }
 
-    /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
+    /// Checks the recipients, then sends after the undo-send delay (at once when it is off).
+    /// The sending account is fixed now, so switching accounts during the delay changes nothing.
     func send(_ draft: Draft) async throws {
+        try ComposeController.validate(draft)
+        var pinned = draft
+        if pinned.account == nil {
+            pinned.account = accounts.active
+            try? drafts.save(pinned)
+        }
+        try await pendingSends.enqueue(pinned, delaySeconds: settings.app.undoSendSeconds)
+    }
+
+    /// Errors for drafts whose delayed send failed; the reopened composer shows them.
+    var sendErrors: [UUID: String] = [:]
+
+    /// A delayed send failed: bring the draft back in the composer with the error.
+    func reopenFailed(_ draft: Draft, error: Error) {
+        sendErrors[draft.id] = Self.sendErrorMessage(error)
+        presentCompose(draft, restored: true)
+    }
+
+    static func sendErrorMessage(_ error: Error) -> String {
+        switch error {
+        case ComposeError.noRecipients: "Lisää vähintään yksi vastaanottaja."
+        case ComposeError.invalidAddress(let address): "Virheellinen osoite: \(address)"
+        case ComposeError.tooLarge: "Viesti on liian suuri (yli 35 Mt)."
+        case GmailError.offline: "Ei yhteyttä. Viesti on tallessa luonnoksena."
+        default: "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
+        }
+    }
+
+    /// Takes a message back during the undo-send delay and reopens it for editing.
+    func undoSend(_ id: UUID) {
+        guard let draft = pendingSends.cancel(id: id) else { return }
+        // Still saved on disk, so it reopens as a restored draft.
+        presentCompose(draft, restored: true)
+    }
+
+    private func session(for draft: Draft) -> AccountSession? {
         let email = draft.account ?? accounts.active
-        guard let session = sessions.first(where: { $0.email == email }) else { throw GmailError.offline }
+        return sessions.first { $0.email == email }
+    }
+
+    /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
+    private func deliver(_ draft: Draft) async throws {
+        guard let session = session(for: draft) else { throw GmailError.offline }
         try await session.composer.send(draft, from: session.email)
         session.store.toast = "Viesti lähetetty"
         if draft.threadID != nil {
@@ -359,7 +461,8 @@ final class AppModel {
 
     /// Drafts left over from an earlier session that the composer is not showing.
     var unsentDrafts: [Draft] {
-        drafts.all().filter { $0.id != composeDock.current?.draft.id }
+        let pending = Set(pendingSends.items.map(\.id))
+        return drafts.all().filter { $0.id != composeDock.current?.draft.id && !pending.contains($0.id) }
     }
 
     /// Opens the newest leftover draft; the rest stay saved and are offered again next launch.
@@ -373,16 +476,18 @@ final class AppModel {
 
     func draft(for kind: ComposeKind) -> Draft? {
         guard let store, let me else { return nil }
+        let account = settings.account(me)
         var draft: Draft
         switch kind {
         case .new:
-            draft = ComposeFactory.new()
+            draft = ComposeFactory.new(signature: account.signature(for: .new))
         case .reply, .replyAll, .forward:
             guard let thread = store.openThread, let message = thread.messages.last else { return nil }
+            let signature = account.signature(for: .reply)
             switch kind {
-            case .reply: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: false)
-            case .replyAll: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: true)
-            default: draft = ComposeFactory.forward(message, in: thread)
+            case .reply: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: false, signature: signature)
+            case .replyAll: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: true, signature: signature)
+            default: draft = ComposeFactory.forward(message, in: thread, signature: signature)
             }
         }
         draft.account = me

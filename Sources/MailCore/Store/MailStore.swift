@@ -50,6 +50,10 @@ public final class MailStore {
     public private(set) var isOffline = false
     public private(set) var needsSignIn = false
     public var toast: String?
+    public var markReadPolicy: MarkReadPolicy = .immediately
+    public var afterArchive: AfterArchive = .next
+    @ObservationIgnored public var markReadDelay: Duration = .seconds(2)
+    @ObservationIgnored var pendingRead: Task<Void, Never>?
 
     public init(api: GmailAPI, viewsStore: ViewsConfigStore, pageSize: Int = 50) {
         self.api = api
@@ -279,6 +283,8 @@ public final class MailStore {
     public func select(threadID: String?) async {
         openGeneration += 1
         let generation = openGeneration
+        pendingRead?.cancel()
+        pendingRead = nil
         selectedThreadID = threadID
         isPeekOpen = threadID != nil
         guard let threadID else {
@@ -301,8 +307,19 @@ public final class MailStore {
                 return
             }
         }
-        if openThread?.isUnread == true || threads.first(where: { $0.id == threadID })?.isUnread == true {
+        guard openThread?.isUnread == true || threads.first(where: { $0.id == threadID })?.isUnread == true else { return }
+        switch markReadPolicy {
+        case .immediately:
             await markRead(threadID)
+        case .never:
+            break
+        case .afterDelay:
+            let delay = markReadDelay
+            pendingRead = Task { [weak self] in
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, generation == self.openGeneration else { return }
+                await self.markRead(threadID)
+            }
         }
     }
 
@@ -642,8 +659,12 @@ public final class MailStore {
     }
 
     private func selectAfterRemoval(at index: Int) async {
-        let next = index < threads.count ? threads[index] : threads.last
-        if let next { await move(to: next.id) } else { await select(threadID: nil) }
+        let target: ThreadSummary? = switch afterArchive {
+        case .next: index < threads.count ? threads[index] : threads.last
+        case .previous: index > 0 ? threads[index - 1] : threads.first
+        case .list: nil
+        }
+        if let target { await move(to: target.id) } else { await select(threadID: nil) }
     }
 
     private func applyLabels(_ id: String, add: [String], remove: [String]) {

@@ -82,6 +82,11 @@ public struct LiveGmailClient: GmailAPI {
         try await listThreads(query: "\(query) is:unread", pageToken: nil, maxResults: 1).estimate
     }
 
+    public func sendAsSignatures() async throws -> [SendAsSignature] {
+        let dto = try await get(SendAsListDTO.self, "settings/sendAs")
+        return (dto.sendAs ?? []).map { SendAsSignature(email: $0.sendAsEmail, html: $0.signature ?? "") }
+    }
+
     // MARK: - Plumbing
 
     private func request(_ path: String, _ items: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, contentType: String? = nil) -> URLRequest {

@@ -183,4 +183,14 @@ final class FakeTokens: AccessTokenProvider {
         try await client(transport).send(raw: Data("x".utf8), threadID: nil)
         #expect(transport.requests.count == 2)
     }
+
+    @Test func sendAsSignatures() async throws {
+        let transport = StubTransport { _ in (200, json(["sendAs": [
+            ["sendAsEmail": "sami@mak8r.fi", "signature": "<b>S</b>"],
+            ["sendAsEmail": "alias@mak8r.fi"],
+        ]])) }
+        let list = try await client(transport).sendAsSignatures()
+        #expect(list == [SendAsSignature(email: "sami@mak8r.fi", html: "<b>S</b>"), SendAsSignature(email: "alias@mak8r.fi", html: "")])
+        #expect(transport.requests[0].url?.path == "/gmail/v1/users/me/settings/sendAs")
+    }
 }

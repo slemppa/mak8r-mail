@@ -6,6 +6,18 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
+            Tab("Yleiset", systemImage: "gearshape") {
+                GeneralSettingsPane()
+            }
+            Tab("Tilit", systemImage: "person.crop.circle") {
+                AccountsSettingsPane()
+            }
+            Tab("Kirjoittaminen", systemImage: "square.and.pencil") {
+                ComposeSettingsPane()
+            }
+            Tab("Lukeminen", systemImage: "envelope.open") {
+                ReadingSettingsPane()
+            }
             Tab("Näkymät", systemImage: "line.3.horizontal.decrease.circle") {
                 if let store = app.store {
                     ViewsEditor(store: store)
@@ -13,11 +25,12 @@ struct SettingsView: View {
                     ContentUnavailableView("Kirjaudu ensin sisään", systemImage: "person.crop.circle")
                 }
             }
-            Tab("Tilit", systemImage: "person.crop.circle") {
-                AccountSettings()
+            Tab("Pikanäppäimet", systemImage: "keyboard") {
+                ShortcutSettingsPane()
             }
         }
-        .frame(width: 620, height: 440)
+        .frame(width: 680, height: 520)
+        .onChange(of: app.settings.app) { app.applySettings() }
     }
 }
 
@@ -77,44 +90,5 @@ private struct ViewsEditor: View {
         }
         .padding(20)
         .onAppear { views = store.views }
-    }
-}
-
-private struct AccountSettings: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Form {
-            Section("Tilit") {
-                ForEach(app.accounts.emails, id: \.self) { email in
-                    HStack {
-                        Text(email)
-                        if email == app.accounts.active {
-                            Text("näkyvissä").font(.caption).foregroundStyle(.secondary)
-                        }
-                        if app.expired.contains(email) {
-                            Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        Spacer()
-                        Button("Poista", role: .destructive) { Task { await app.removeAccount(email) } }
-                    }
-                }
-                Button("Lisää tili…") { app.signIn() }
-            }
-            Section {
-                Toggle("Käynnistä kirjautuessa", isOn: Binding(
-                    get: { app.launchAtLogin },
-                    set: { app.launchAtLogin = $0 }
-                ))
-                Text("Sovellus jää valikkoriville, kun ikkuna suljetaan, ja ilmoittaa uusista viesteistä.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                LabeledContent("Versio", value: MailCoreInfo.version)
-            }
-        }
-        .formStyle(.grouped)
-        .padding(20)
     }
 }

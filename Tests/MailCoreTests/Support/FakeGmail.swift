@@ -18,6 +18,7 @@ final class FakeGmail: GmailAPI {
         var estimates: [String: Int] = [:]
         var sent: [(Data, String?)] = []
         var attachments: [String: Data] = [:]
+        var sendAs: [SendAsSignature] = []
     }
 
     let state = Mutex(State())
@@ -121,5 +122,10 @@ final class FakeGmail: GmailAPI {
     func unreadEstimate(query: String) async throws -> Int {
         try record("count \(query)", op: "count")
         return state.withLock { $0.estimates[query] ?? 0 }
+    }
+
+    func sendAsSignatures() async throws -> [SendAsSignature] {
+        try record("sendAs", op: "sendAs")
+        return state.withLock { $0.sendAs }
     }
 }
