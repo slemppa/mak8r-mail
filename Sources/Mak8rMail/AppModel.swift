@@ -144,6 +144,13 @@ final class AppModel {
 
     private func start(_ session: AccountSession) async {
         applyReadingSettings(to: session.store)
+        session.store.onUnreadChanged = { [weak self, weak session] id, unread in
+            guard let self, let session else { return }
+            session.monitor.noteChange(threadID: id, unread: unread, me: session.email) { [weak self] in
+                self?.updateDockBadge()
+            }
+            self.updateDockBadge()
+        }
         await session.store.start()
         _ = await session.monitor.check(me: session.email) // baseline: no notifications for mail already there
         if session.store.needsSignIn { markExpired(session.email) }
@@ -303,7 +310,11 @@ final class AppModel {
         for session in sessions where !expired.contains(session.email) {
             let events = await session.monitor.check(me: session.email)
             if settings.account(session.email).notificationsEnabled {
-                notifier.post(events, account: sessions.count > 1 ? session.email : nil, sound: settings.app.notificationSound)
+                notifier.post(
+                    events,
+                    account: sessions.count > 1 ? session.email : nil,
+                    sound: settings.app.notificationSound ? settings.app.notificationSoundName : nil
+                )
             }
             if session.store.needsSignIn { markExpired(session.email) }
         }

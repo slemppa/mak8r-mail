@@ -27,11 +27,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var afterArchive = AfterArchive.next
     public var openFirstThread = false
     public var notificationSound = true
+    /// macOS system sound (in /System/Library/Sounds) played for new mail.
+    public var notificationSoundName = "Glass"
     public var dockBadge = true
     public var menuBarIcon = true
     public var shortcuts = ShortcutMap.defaults
 
     public static let undoSendChoices = [0, 5, 10, 20]
+    public static let notificationSoundChoices = ["Glass", "Ping", "Pop", "Tink", "Purr", "Blow", "Bottle", "Hero", "Morse", "Submarine", "Funk", "Frog", "Basso", "Sosumi"]
 
     public init() {}
 
@@ -39,7 +42,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case undoSendSeconds, warnMissingAttachment, remoteImages, markRead, afterArchive
-        case openFirstThread, notificationSound, dockBadge, menuBarIcon, shortcuts
+        case openFirstThread, notificationSound, notificationSoundName, dockBadge, menuBarIcon, shortcuts
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +55,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         afterArchive = c.lenient(.afterArchive) ?? d.afterArchive
         openFirstThread = c.lenient(.openFirstThread) ?? d.openFirstThread
         notificationSound = c.lenient(.notificationSound) ?? d.notificationSound
+        notificationSoundName = c.lenient(.notificationSoundName) ?? d.notificationSoundName
         dockBadge = c.lenient(.dockBadge) ?? d.dockBadge
         menuBarIcon = c.lenient(.menuBarIcon) ?? d.menuBarIcon
         shortcuts = c.lenient(.shortcuts) ?? d.shortcuts

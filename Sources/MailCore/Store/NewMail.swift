@@ -29,6 +29,11 @@ public struct NewMailDetector: Sendable {
         if fresh.count > maxIndividual { return [.summary(count: fresh.count)] }
         return fresh.map { .single($0) }
     }
+
+    /// Treats `id` as already seen, e.g. when the user marked it unread themselves.
+    public mutating func acknowledge(_ id: String) {
+        seen?.insert(id)
+    }
 }
 
 /// Polls unread inbox threads independently of the view on screen; feeds the menu bar,
@@ -47,7 +52,36 @@ public final class InboxMonitor {
         self.limit = limit
     }
 
+    @ObservationIgnored private var recountTask: Task<Void, Never>?
+
     public func check(me: String? = nil) async -> [NewMailEvent] {
+        guard let summaries = await fetch(me: me) else { return [] }
+        return detector.process(summaries)
+    }
+
+    /// Reloads the unread list and count without deciding what is new.
+    public func recount(me: String? = nil) async {
+        _ = await fetch(me: me)
+    }
+
+    /// The user read or unread a thread in the app: update at once, then confirm from Gmail.
+    public func noteChange(threadID: String, unread isUnread: Bool, me: String? = nil, then done: @escaping @MainActor () -> Void = {}) {
+        if isUnread {
+            detector.acknowledge(threadID) // marked unread by hand: no notification for it
+        } else if let i = unread.firstIndex(where: { $0.id == threadID }) {
+            unread.remove(at: i)
+            unreadCount = max(0, unreadCount - 1)
+        }
+        recountTask?.cancel()
+        recountTask = Task { [weak self] in
+            // Lets the label change reach Gmail and coalesces bulk actions.
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            await self?.recount(me: me)
+            done()
+        }
+    }
+
+    private func fetch(me: String?) async -> [ThreadSummary]? {
         do {
             let page = try await api.listThreads(query: "in:inbox is:unread", pageToken: nil, maxResults: limit)
             var summaries: [ThreadSummary] = []
@@ -57,9 +91,9 @@ public final class InboxMonitor {
             let count = (try? await api.inboxUnreadCount()) ?? summaries.count
             unread = summaries
             unreadCount = count
-            return detector.process(summaries)
+            return summaries
         } catch {
-            return []
+            return nil
         }
     }
 }

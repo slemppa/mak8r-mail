@@ -20,6 +20,11 @@ struct GeneralSettingsPane: View {
             Section("Ilmoitukset") {
                 Toggle("Lukemattomien määrä Dockissa", isOn: $settings.app.dockBadge)
                 Toggle("Ilmoitusääni", isOn: $settings.app.notificationSound)
+                Picker("Ääni", selection: $settings.app.notificationSoundName) {
+                    ForEach(AppSettings.notificationSoundChoices, id: \.self) { Text($0).tag($0) }
+                }
+                .disabled(!settings.app.notificationSound)
+                .onChange(of: settings.app.notificationSoundName) { _, name in Notifier.play(name) }
                 Text("Ilmoitukset voi kytkeä pois tileittäin Tilit-välilehdellä.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

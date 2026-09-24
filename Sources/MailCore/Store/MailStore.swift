@@ -54,6 +54,9 @@ public final class MailStore {
     public var afterArchive: AfterArchive = .next
     @ObservationIgnored public var markReadDelay: Duration = .seconds(2)
     @ObservationIgnored var pendingRead: Task<Void, Never>?
+    /// Called when a thread is marked read (`false`) or unread (`true`) here, for badges kept elsewhere.
+    @ObservationIgnored public var onUnreadChanged: ((_ threadID: String, _ unread: Bool) -> Void)?
+    @ObservationIgnored private var countsTask: Task<Void, Never>?
 
     public init(api: GmailAPI, viewsStore: ViewsConfigStore, pageSize: Int = 50) {
         self.api = api
@@ -254,6 +257,15 @@ public final class MailStore {
                 if next < ids.count { enqueue() }
             }
             return results.compactMap { $0 }
+        }
+    }
+
+    /// Sidebar counts come from Gmail; refetch them shortly after a read/unread change.
+    private func scheduleCountsRefresh() {
+        countsTask?.cancel()
+        countsTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            await self?.refreshCounts()
         }
     }
 
@@ -669,6 +681,10 @@ public final class MailStore {
 
     private func applyLabels(_ id: String, add: [String], remove: [String]) {
         changesDuringRefresh?.append(.labels(id, add: add, remove: remove))
+        if add.contains(GmailLabel.unread) || remove.contains(GmailLabel.unread) {
+            onUnreadChanged?(id, add.contains(GmailLabel.unread))
+            scheduleCountsRefresh()
+        }
         if let i = threads.firstIndex(where: { $0.id == id }) {
             threads[i].labelIDs.formUnion(add)
             threads[i].labelIDs.subtract(remove)

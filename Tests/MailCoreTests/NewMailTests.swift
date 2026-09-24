@@ -32,6 +32,13 @@ import Testing
         #expect(d.process((1...5).map { s("n\($0)") }) == [.summary(count: 5)])
     }
 
+    @Test func acknowledgedThreadIsNotReportedAsNew() {
+        var d = NewMailDetector()
+        _ = d.process([])
+        d.acknowledge("a")         // user marked it unread by hand
+        #expect(d.process([s("a")]).isEmpty)
+    }
+
     @Test func exactlyThreeAreStillIndividual() {
         var d = NewMailDetector()
         _ = d.process([])
@@ -66,5 +73,25 @@ import Testing
         api.update { $0.offline = true }
         #expect(await monitor.check().isEmpty)
         #expect(monitor.unread.map(\.id) == ["a"])
+    }
+
+    @Test func markingReadDropsBadgeAtOnce() async {
+        api.addThread("a", labels: [GmailLabel.inbox, GmailLabel.unread], in: ["in:inbox is:unread"])
+        api.update { $0.inboxUnread = 1 }
+        let monitor = InboxMonitor(api: api)
+        _ = await monitor.check()
+        monitor.noteChange(threadID: "a", unread: false)
+        #expect(monitor.unread.isEmpty)
+        #expect(monitor.unreadCount == 0)
+    }
+
+    @Test func markingUnreadByHandDoesNotNotify() async {
+        _ = api.addThread("a", labels: [GmailLabel.inbox], in: ["in:inbox"])
+        let monitor = InboxMonitor(api: api)
+        _ = await monitor.check()
+        monitor.noteChange(threadID: "a", unread: true)
+        api.update { $0.lists["in:inbox is:unread"] = ["a"]; $0.inboxUnread = 1 }
+        #expect(await monitor.check().isEmpty)
+        #expect(monitor.unreadCount == 1)
     }
 }

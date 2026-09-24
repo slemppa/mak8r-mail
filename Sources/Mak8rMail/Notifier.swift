@@ -21,10 +21,21 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// - Parameter account: shown as the subtitle's prefix when several accounts are signed in.
-    func post(_ events: [NewMailEvent], account: String? = nil, sound: Bool = true) {
+    /// - Parameter sound: a system sound name (macOS); nil posts silently.
+    func post(_ events: [NewMailEvent], account: String? = nil, sound: String? = nil) {
+        guard !events.isEmpty else { return }
+        #if os(macOS)
+        // Played here rather than via the notification: UNNotificationSound only offers the
+        // system default or sounds bundled in the app.
+        if let sound { Self.play(sound) }
+        #endif
         for event in events {
             let content = UNMutableNotificationContent()
-            content.sound = sound ? .default : nil
+            #if os(macOS)
+            content.sound = nil
+            #else
+            content.sound = sound == nil ? nil : .default
+            #endif
             content.threadIdentifier = "new-mail"
             let id: String
             switch event {
@@ -43,6 +54,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }
     }
+
+    #if os(macOS)
+    static func play(_ name: String) {
+        NSSound(named: NSSound.Name(name))?.play()
+    }
+    #endif
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         notification.request.content.sound == nil ? [.banner, .list] : [.banner, .sound, .list]
