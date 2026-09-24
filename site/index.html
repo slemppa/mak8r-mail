@@ -3,30 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mak8r Mail</title>
-<meta name="description" content="Rauhallinen, yksityinen Gmail-sovellus Macille.">
+<title>Mak8r Mail – rauhallinen sähköposti Macille</title>
+<meta name="description" content="Mak8r Mail on natiivi Mac-sovellus Gmailille: omat näkymät, viestit sivupaneelissa ja pikanäppäimet. Posti kulkee suoraan Macin ja Googlen välillä.">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:title" content="Mak8r Mail">
+<meta property="og:description" content="Rauhallinen sähköposti Macille.">
+<meta property="og:image" content="https://mail.mak8r.fi/icon.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Mak8r Mail</a>
+  <nav><a href="/privacy">Tietosuoja</a></nav>
+</header>
+
 <main>
-  <header><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg> Mak8r Mail</span></header>
-  <h1>Rauhallinen sähköposti Macille.</h1>
-  <p class="lead">Mak8r Mail on Mak8r Oy:n oma, natiivi macOS-sovellus Gmail-postin lukemiseen ja kirjoittamiseen. Se on tehty yhden ihmisen käyttöön, eikä sitä jaeta julkisesti.</p>
-  <ul>
-    <li>Posti kulkee suoraan Macin ja Googlen välillä. Välissä ei ole palvelinta.</li>
-    <li>Omat näkymät tallennettuina Gmail-hakuina.</li>
-    <li>Pikanäppäimet ja rauhallinen, kolmen palstan näkymä.</li>
-    <li>Etäkuvat ja seurantapikselit estetty oletuksena.</li>
-  </ul>
-  <div class="lang" lang="en">
-    <p class="muted">Mak8r Mail is a private, native macOS client for Gmail built by Mak8r Oy for personal use. Mail travels directly between the Mac and Google; there is no server in between.</p>
-  </div>
-  <hr>
-  <footer>
-    <a href="/privacy">Tietosuoja / Privacy</a>
-    <a href="mailto:sami@mak8r.fi">sami@mak8r.fi</a>
-    <span>© 2026 Mak8r Oy</span>
-  </footer>
+  <section class="wrap hero">
+    <div>
+    <h1>Rauhallinen sähköposti Macille.</h1>
+    <p class="lead">Mak8r Mail on natiivi Mac-sovellus Gmailille. Saapuneet viestit yhdellä silmäyksellä, viesti aukeaa sivuun, ja kaiken voi tehdä näppäimistöltä.</p>
+    <div class="cta">
+      <span class="soon"><span class="dot"></span>Tulossa pian macOS:lle</span>
+      <span class="ask">Kysy lisää: <a href="mailto:sami@mak8r.fi">sami@mak8r.fi</a></span>
+    </div>
+    </div>
+    <img class="hero-icon" src="/icon.png" alt="Mak8r Mailin kuvake" width="260" height="260">
+  </section>
+
+  <section class="wrap demo" aria-label="Kokeile Mak8r Mailia">
+    <div class="window" id="demo">
+      <aside class="side" aria-hidden="true">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <h4>Näkymät</h4>
+        <div class="v on"><span>Inbox</span><span id="count">3</span></div>
+        <div class="v"><span>Tärkeät</span><span>1</span></div>
+        <div class="v"><span>Kuitit</span><span></span></div>
+        <div class="v"><span>Uutiskirjeet</span><span></span></div>
+        <h4>Posti</h4>
+        <div class="v"><span>Lähetetyt</span><span></span></div>
+        <div class="v"><span>Roskakori</span><span></span></div>
+      </aside>
+      <div class="list" id="list" role="listbox" aria-label="Viestit"></div>
+      <article class="peek" id="peek" aria-live="polite">
+        <div class="bar"><span>Vastaa <kbd>r</kbd></span><span>Arkistoi <kbd>e</kbd></span><span>Sulje <kbd>esc</kbd></span></div>
+        <h6 id="p-subject"></h6>
+        <div class="who"><span class="av" id="p-av"></span><span><b id="p-from"></b><br><span id="p-when"></span></span></div>
+        <div id="p-body"></div>
+      </article>
+    </div>
+    <p class="hint">Kokeile: <kbd>j</kbd> <kbd>k</kbd> liikkuu, <kbd>↩</kbd> avaa, <kbd>e</kbd> arkistoi, <kbd>esc</kbd> sulkee.</p>
+  </section>
+
+  <section class="wrap features">
+    <div class="feature">
+      <h2>Omat näkymät</h2>
+      <p>Tallenna mikä tahansa Gmail-haku omaksi näkymäksi: kuitit, asiakkaat, uutiskirjeet. Lukemattomien määrä näkyy vieressä.</p>
+    </div>
+    <div class="feature">
+      <h2>Viesti aukeaa sivuun</h2>
+      <p>Lista pysyy näkyvissä, kun luet. Seuraavaan viestiin pääsee yhdellä näppäimellä, ja paneeli sulkeutuu kun olet valmis.</p>
+    </div>
+    <div class="feature">
+      <h2>Ilmoitus uudesta postista</h2>
+      <p>Sovellus pysyy valikkorivillä ja kertoo uusista viesteistä. Ilmoituksesta pääset suoraan viestiin.</p>
+    </div>
+    <div class="feature">
+      <h2>Ei seurantapikseleitä</h2>
+      <p>Viestien kuvat ja seurantapikselit estetään, kunnes itse sallit ne. Viestien skriptit eivät koskaan suoritu.</p>
+    </div>
+  </section>
+
+  <section class="wrap keys">
+    <h2>Näppäimistöllä nopeammin</h2>
+    <ul>
+      <li><kbd>j</kbd><kbd>k</kbd> Seuraava ja edellinen</li>
+      <li><kbd>e</kbd> Arkistoi</li>
+      <li><kbd>s</kbd> Tähti</li>
+      <li><kbd>r</kbd> Vastaa</li>
+      <li><kbd>c</kbd> Uusi viesti</li>
+      <li><kbd>/</kbd> Hae</li>
+      <li><kbd>#</kbd> Roskakoriin</li>
+      <li><kbd>⌘Z</kbd> Kumoa</li>
+    </ul>
+  </section>
+
+  <section class="wrap privacy">
+    <h2>Postisi pysyy sinun</h2>
+    <p>Mak8r Mail toimii kokonaan Macillasi. Välissä ei ole palvelinta: viestit kulkevat suoraan Macin ja Googlen välillä, ja kirjautuminen tallentuu macOS:n Avainnippuun. Lue lisää <a href="/privacy">tietosuojaselosteesta</a>.</p>
+  </section>
 </main>
+
+<footer class="wrap foot">
+  <span>© 2026 Mak8r Oy</span>
+  <a href="/privacy">Tietosuoja</a>
+  <a href="mailto:sami@mak8r.fi">sami@mak8r.fi</a>
+</footer>
+
+<script src="/demo.js" defer></script>
 </body>
 </html>
