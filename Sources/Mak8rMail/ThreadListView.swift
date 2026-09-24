@@ -6,12 +6,16 @@ struct ThreadListView: View {
     @Environment(AppModel.self) private var app
     let store: MailStore
     @AppStorage("peekFraction") private var peekFraction = 0.55
+    @State private var openFilterID: MailFilter.ID?
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .trailing) {
                 VStack(spacing: 0) {
                     header
+                    if store.searchQuery == nil, !store.draftFilters.isEmpty {
+                        FilterBar(store: store, openID: $openFilterID)
+                    }
                     list
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,10 +39,16 @@ struct ThreadListView: View {
             Spacer()
             if !store.checkedIDs.isEmpty {
                 BulkToolbar(store: store)
-            } else if store.isLoading {
-                ProgressView().controlSize(.small)
             } else {
-                IconButton(symbol: "arrow.clockwise", help: "Päivitä (⌘R)") { await app.refreshNow() }
+                if store.searchQuery == nil {
+                    AddFilterMenu(store: store, openID: $openFilterID)
+                        .frame(width: 26, height: 26)
+                }
+                if store.isLoading {
+                    ProgressView().controlSize(.small).frame(width: 26, height: 26)
+                } else {
+                    IconButton(symbol: "arrow.clockwise", help: "Päivitä (⌘R)") { await app.refreshNow() }
+                }
             }
         }
         .padding(.leading, 24)

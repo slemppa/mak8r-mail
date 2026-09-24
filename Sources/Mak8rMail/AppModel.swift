@@ -165,6 +165,10 @@ final class AppModel {
         if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openCompose") {
             openCompose(.new)
         }
+        // `-filterFrom matti` adds filter chips, for screenshots of the filter bar.
+        if session.email == accounts.active, let from = UserDefaults.standard.string(forKey: "filterFrom") {
+            await session.store.setFilters([MailFilter(.from(from)), MailFilter(.attachment(nil))])
+        }
         // `-checkThreads 3` pre-selects rows for screenshots of multi-select.
         if session.email == accounts.active {
             for thread in session.store.threads.prefix(UserDefaults.standard.integer(forKey: "checkThreads")) {
