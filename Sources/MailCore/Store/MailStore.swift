@@ -47,6 +47,8 @@ public final class MailStore {
     public private(set) var checkedIDs: Set<String> = []
     @ObservationIgnored private var checkAnchor: String?
     public private(set) var unreadCounts: [MailView.ID: Int] = [:]
+    /// The filter bar's chips for the open view; differs from the view's saved filters until saved.
+    public private(set) var draftFilters: [MailFilter] = []
     public private(set) var isOffline = false
     public private(set) var needsSignIn = false
     public var toast: String?
@@ -64,6 +66,7 @@ public final class MailStore {
         self.pageSize = pageSize
         self.views = viewsStore.load()
         self.activeViewID = views.first?.id
+        self.draftFilters = views.first?.filters ?? []
     }
 
     private var activeView: MailView? {
@@ -71,7 +74,7 @@ public final class MailStore {
     }
 
     public var activeQuery: String? {
-        searchQuery ?? activeView?.query
+        searchQuery ?? activeView.map { MailFilter.query(base: $0.query, draftFilters) }
     }
 
     public var activeTitle: String {
@@ -102,7 +105,62 @@ public final class MailStore {
     public func selectView(_ id: MailView.ID) async {
         activeViewID = id
         searchQuery = nil
+        draftFilters = activeView?.filters ?? []
         await reloadList()
+    }
+
+    // MARK: - Filters
+
+    /// The chips differ from what the open view has saved.
+    public var filtersChanged: Bool {
+        searchQuery == nil && draftFilters != (activeView?.filters ?? [])
+    }
+
+    /// Whether the open view is one of the user's views, so its filters can be saved into it.
+    public var canSaveFiltersToView: Bool {
+        views.contains { $0.id == activeViewID }
+    }
+
+    public func addFilter(_ filter: MailFilter) async {
+        await setFilters(draftFilters + [filter])
+    }
+
+    public func updateFilter(_ filter: MailFilter) async {
+        await setFilters(draftFilters.map { $0.id == filter.id ? filter : $0 })
+    }
+
+    public func removeFilter(_ id: MailFilter.ID) async {
+        await setFilters(draftFilters.filter { $0.id != id })
+    }
+
+    /// Reloads only when the Gmail query changes; a chip still without a value changes nothing.
+    public func setFilters(_ filters: [MailFilter]) async {
+        let previousQuery = activeQuery
+        draftFilters = filters
+        if activeQuery != previousQuery { await reloadList() }
+    }
+
+    /// Writes the chips into the open view.
+    public func saveFilters() {
+        guard let i = views.firstIndex(where: { $0.id == activeViewID }) else { return }
+        views[i].filters = draftFilters
+        persistViews()
+        Task { await refreshCounts() }
+    }
+
+    public func resetFilters() async {
+        await setFilters(activeView?.filters ?? [])
+    }
+
+    /// A new view with the open view's search and the chips; the open view stays as it was.
+    public func saveFiltersAsView(name: String) {
+        guard let base = activeView else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let view = MailView(name: trimmed.isEmpty ? base.name : trimmed, query: base.query, filters: draftFilters)
+        views.append(view)
+        persistViews()
+        activeViewID = view.id
+        Task { await refreshCounts() }
     }
 
     public func search(_ query: String) async {
@@ -118,14 +176,19 @@ public final class MailStore {
         persistViews()
         activeViewID = view.id
         self.searchQuery = nil
+        draftFilters = []
     }
 
     public func updateViews(_ newViews: [MailView]) async {
         let previousQuery = activeQuery
+        let previousSaved = activeView?.filters
         views = newViews
         persistViews()
         if searchQuery == nil, activeView == nil {
             activeViewID = views.first?.id
+            draftFilters = activeView?.filters ?? []
+        } else if activeView?.filters != previousSaved {
+            draftFilters = activeView?.filters ?? []
         }
         if activeQuery != previousQuery { await reloadList() }
         await refreshCounts()
@@ -274,7 +337,7 @@ public final class MailStore {
 
     public func refreshCounts() async {
         let api = self.api
-        let targets = views.map { ($0.id, $0.query) }
+        let targets = views.map { ($0.id, $0.effectiveQuery) }
         let counts = await withTaskGroup(of: (MailView.ID, Int?).self) { group in
             for (id, query) in targets {
                 group.addTask {
