@@ -97,4 +97,42 @@ import Testing
         await store.search("lasku")
         #expect(store.activeQuery == "lasku")
     }
+
+    @Test func createViewSelectsIt() async {
+        let store = await makeStore()
+        await store.createView(name: "Laskut")
+        #expect(store.views.last?.name == "Laskut")
+        #expect(store.views.last?.query == "in:inbox")
+        #expect(store.activeViewID == store.views.last?.id)
+    }
+
+    @Test func duplicateViewCopiesFiltersWithNewIDs() async {
+        var views = ViewsConfigStore.defaults
+        views[0].filters = [MailFilter(.from("matti"))]
+        try? viewsStore.save(views)
+        let store = await makeStore()
+        await store.duplicateView(store.views[0].id)
+        #expect(store.views.count == 5)
+        #expect(store.views[1].name == "Inbox (kopio)")
+        #expect(store.views[1].effectiveQuery == store.views[0].effectiveQuery)
+        #expect(store.views[1].id != store.views[0].id)
+    }
+
+    @Test func moveViewReorders() async {
+        let store = await makeStore()
+        let names = store.views.map(\.name)
+        await store.moveView(store.views[3].id, before: store.views[0].id)
+        #expect(store.views.map(\.name) == [names[3], names[0], names[1], names[2]])
+        await store.moveView(store.views[0].id, before: nil)
+        #expect(store.views.map(\.name) == [names[0], names[1], names[2], names[3]])
+    }
+
+    @Test func editViewRenamesAndDeleteKeepsOne() async {
+        let store = await makeStore()
+        await store.editView(store.views[1].id) { $0.name = "Tärkeät 2"; $0.icon = "flag" }
+        #expect(store.views[1].name == "Tärkeät 2")
+        #expect(store.views[1].icon == "flag")
+        for view in store.views { await store.deleteView(view.id) }
+        #expect(store.views.count == 1)
+    }
 }

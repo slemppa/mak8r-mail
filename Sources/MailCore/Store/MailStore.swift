@@ -194,6 +194,51 @@ public final class MailStore {
         await refreshCounts()
     }
 
+    /// A new view on the inbox, opened so the filter bar can shape it.
+    public func createView(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let view = MailView(name: trimmed.isEmpty ? "Uusi näkymä" : trimmed, query: "in:inbox")
+        await updateViews(views + [view])
+        await selectView(view.id)
+    }
+
+    /// Copies the view right after the original; its filters get new ids.
+    public func duplicateView(_ id: MailView.ID) async {
+        guard let i = views.firstIndex(where: { $0.id == id }) else { return }
+        let original = views[i]
+        let copy = MailView(
+            name: "\(original.name) (kopio)",
+            query: original.query,
+            icon: original.icon,
+            filters: original.filters.map { MailFilter($0.kind, negated: $0.negated) }
+        )
+        var next = views
+        next.insert(copy, at: i + 1)
+        await updateViews(next)
+    }
+
+    /// Moves a view in front of `target`; nil moves it last.
+    public func moveView(_ id: MailView.ID, before target: MailView.ID?) async {
+        guard id != target, let view = views.first(where: { $0.id == id }) else { return }
+        var next = views.filter { $0.id != id }
+        let index = target.flatMap { t in next.firstIndex { $0.id == t } } ?? next.count
+        next.insert(view, at: index)
+        await updateViews(next)
+    }
+
+    public func editView(_ id: MailView.ID, _ change: (inout MailView) -> Void) async {
+        guard let i = views.firstIndex(where: { $0.id == id }) else { return }
+        var next = views
+        change(&next[i])
+        await updateViews(next)
+    }
+
+    /// The last view cannot be deleted.
+    public func deleteView(_ id: MailView.ID) async {
+        guard views.count > 1 else { return }
+        await updateViews(views.filter { $0.id != id })
+    }
+
     public func loadMore() async {
         guard let token = nextPageToken, let query = activeQuery, !isLoading else { return }
         let generation = listGeneration

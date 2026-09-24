@@ -10,6 +10,11 @@ struct SidebarView: View {
     @State private var newViewName = ""
     @FocusState private var searchFocused: Bool
     @State private var showAccounts = false
+    /// The view being renamed (or nil with `creating` for a new one).
+    @State private var renaming: MailView.ID?
+    @State private var creating = false
+    @State private var renameText = ""
+    @State private var dropTarget: MailView.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,9 +26,22 @@ struct SidebarView: View {
                 .padding(.horizontal, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    sectionTitle("Näkymät")
+                    sectionTitle("Näkymät") {
+                        renameText = ""
+                        creating = true
+                    }
                     ForEach(store.views) { view in
                         row(view, count: store.unreadCounts[view.id])
+                            .overlay(alignment: .top) {
+                                if dropTarget == view.id { Theme.accent.frame(height: 2).offset(y: -1) }
+                            }
+                            .draggable(view.id.uuidString)
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                                Task { await store.moveView(id, before: view.id) }
+                                return true
+                            } isTargeted: { dropTarget = $0 ? view.id : (dropTarget == view.id ? nil : dropTarget) }
+                            .contextMenu { viewMenu(view) }
                     }
                     if let search = store.searchQuery {
                         SidebarRow(icon: "magnifyingglass", title: search, count: nil, selected: true) {}
@@ -35,9 +53,6 @@ struct SidebarView: View {
                         .font(.callout)
                         .padding(.leading, 38)
                         .padding(.vertical, 2)
-                    }
-                    SidebarRow(icon: "plus", title: "Uusi näkymä", count: nil, selected: false, muted: true) {
-                        openSettings()
                     }
                     sectionTitle("Posti")
                     ForEach(MailView.folders) { folder in
@@ -56,6 +71,22 @@ struct SidebarView: View {
         }
         .onChange(of: app.searchFocusRequest) { searchFocused = true }
         .onChange(of: store.searchQuery) { _, new in if new == nil { query = "" } }
+        .alert("Uusi näkymä", isPresented: $creating) {
+            TextField("Nimi", text: $renameText)
+            Button("Luo") { Task { await store.createView(name: renameText) } }
+            Button("Peruuta", role: .cancel) {}
+        } message: {
+            Text("Rajaa näkymä suodattimilla ja tallenna.")
+        }
+        .alert("Nimeä näkymä", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Nimi", text: $renameText)
+            Button("Tallenna") {
+                if let id = renaming, !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Task { await store.editView(id) { $0.name = renameText } }
+                }
+            }
+            Button("Peruuta", role: .cancel) {}
+        }
         .alert("Tallenna näkymäksi", isPresented: $naming) {
             TextField("Nimi", text: $newViewName)
             Button("Tallenna") { store.saveSearchAsView(name: newViewName) }
@@ -118,14 +149,58 @@ struct SidebarView: View {
         .background(searchFocused ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.muted)
-            .padding(.leading, 8)
-            .padding(.top, 18)
-            .padding(.bottom, 4)
+    private func sectionTitle(_ title: String, add: (() -> Void)? = nil) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.muted)
+            Spacer()
+            if let add {
+                Button(action: add) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Uusi näkymä")
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 6)
+        .padding(.top, 18)
+        .padding(.bottom, 4)
     }
+
+    @ViewBuilder private func viewMenu(_ view: MailView) -> some View {
+        Button("Nimeä uudelleen…") {
+            renameText = view.name
+            renaming = view.id
+        }
+        Menu("Kuvake") {
+            ForEach(Self.icons, id: \.symbol) { icon in
+                Button {
+                    Task { await store.editView(view.id) { $0.icon = icon.symbol } }
+                } label: {
+                    Label(icon.name, systemImage: icon.symbol)
+                }
+            }
+        }
+        Button("Monista") { Task { await store.duplicateView(view.id) } }
+        Button("Muokkaa hakua…") { openSettings() }
+        Divider()
+        Button("Poista", role: .destructive) { Task { await store.deleteView(view.id) } }
+            .disabled(store.views.count <= 1)
+    }
+
+    static let icons: [(name: String, symbol: String)] = [
+        ("Saapuneet", "tray"), ("Tärkeä", "exclamationmark.circle"), ("Uutiskirje", "newspaper"),
+        ("Tähti", "star"), ("Henkilö", "person"), ("Ryhmä", "person.2"), ("Työ", "briefcase"),
+        ("Dokumentti", "doc.text"), ("Liite", "paperclip"), ("Lasku", "creditcard"), ("Ostos", "cart"),
+        ("Kalenteri", "calendar"), ("Lippu", "flag"), ("Salama", "bolt"), ("Sydän", "heart"),
+        ("Kirjanmerkki", "bookmark"), ("Suodatin", "line.3.horizontal.decrease"),
+    ]
 
     private func row(_ view: MailView, count: Int?) -> some View {
         SidebarRow(
