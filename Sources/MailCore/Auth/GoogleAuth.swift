@@ -57,6 +57,9 @@ public actor GoogleAuth: AccessTokenProvider {
 
     public var isSignedIn: Bool { tokens != nil }
 
+    /// Tokens after a sign-in, for moving them into the account's own store.
+    public func currentTokens() -> TokenSet? { tokens }
+
     public func authorizationURL(redirectURI: String, state: String, challenge: String) -> URL {
         var c = URLComponents(url: Self.authEndpoint, resolvingAgainstBaseURL: false)!
         c.queryItems = [

@@ -124,6 +124,14 @@ import Testing
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
+    @Test func currentTokensAfterExchange() async throws {
+        let transport = StubTransport { _ in (200, json(["access_token": "a1", "refresh_token": "r1", "expires_in": 3600])) }
+        let auth = GoogleAuth(config: config, store: MemoryTokenStore(), transport: transport)
+        #expect(await auth.currentTokens() == nil)
+        try await auth.exchange(code: "c", verifier: "v", redirectURI: "http://127.0.0.1:1")
+        #expect(await auth.currentTokens()?.refreshToken == "r1")
+    }
+
     @Test func signOutClears() async {
         let store = MemoryTokenStore(tokens(expiresIn: 600))
         let auth = GoogleAuth(config: config, store: store, transport: StubTransport { _ in (500, Data()) })
