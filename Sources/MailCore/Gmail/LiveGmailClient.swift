@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let log = Logger(subsystem: "fi.mak8r.mail", category: "gmail")
 
 public struct LiveGmailClient: GmailAPI {
     static let base = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me")!
@@ -112,10 +115,12 @@ public struct LiveGmailClient: GmailAPI {
             do {
                 (data, response) = try await transport.send(r)
             } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+                log.error("offline \(error.code.rawValue, privacy: .public) \(base.url?.path() ?? "", privacy: .public)")
                 throw GmailError.offline
             }
             let status = response.statusCode
             if (200..<300).contains(status) { return data }
+            log.error("HTTP \(status, privacy: .public) \(base.url?.path() ?? "", privacy: .public) attempt \(attempt, privacy: .public): \(String(decoding: data.prefix(300), as: UTF8.self), privacy: .public)")
             if status == 401, !refreshed {
                 refreshed = true
                 token = try await offlineMapped { try await auth.refreshAfterUnauthorized() }

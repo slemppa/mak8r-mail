@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// App state: views, the active thread list, the open thread and optimistic mail actions.
 @MainActor @Observable
@@ -684,6 +685,7 @@ public final class MailStore {
     }
 
     private func handle(_ error: Error, toast message: String?) {
+        Logger(subsystem: "fi.mak8r.mail", category: "store").error("\(message ?? "silent", privacy: .public): \(String(describing: error), privacy: .public)")
         if let e = error as? GmailError, e == .offline {
             isOffline = true
             if let message, message != "Viestien lataus epäonnistui" { toast = message }
