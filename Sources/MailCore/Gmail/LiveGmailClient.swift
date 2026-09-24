@@ -79,7 +79,9 @@ public struct LiveGmailClient: GmailAPI {
     }
 
     public func unreadEstimate(query: String) async throws -> Int {
-        try await listThreads(query: "\(query) is:unread", pageToken: nil, maxResults: 1).estimate
+        // resultSizeEstimate is rough (often 1–2 when nothing matches): count real ids when they fit on a page.
+        let page = try await listThreads(query: "\(query) is:unread", pageToken: nil, maxResults: 100)
+        return page.nextPageToken == nil ? page.ids.count : max(page.estimate, page.ids.count)
     }
 
     public func sendAsSignatures() async throws -> [SendAsSignature] {

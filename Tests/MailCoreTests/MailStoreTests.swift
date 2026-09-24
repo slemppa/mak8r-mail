@@ -27,6 +27,16 @@ import Testing
         #expect(store.isLoading == false)
     }
 
+    @Test func readingLowersVisibleViewCountAtOnce() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        api.update { $0.inboxUnread = 1 }
+        let store = await makeStore(threads: [])
+        let inbox = store.views[0].id
+        #expect(store.unreadCounts[inbox] == 1)
+        await store.select(threadID: "u")
+        #expect(store.unreadCounts[inbox] == 0)
+    }
+
     @Test func selectOpensThreadAndMarksRead() async {
         api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
         let store = await makeStore(threads: [])

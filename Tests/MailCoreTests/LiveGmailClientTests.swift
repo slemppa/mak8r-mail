@@ -154,8 +154,15 @@ final class FakeTokens: AccessTokenProvider {
             r.url!.path.hasSuffix("/labels/INBOX") ? (200, json(["id": "INBOX", "threadsUnread": 7])) : (200, json(["resultSizeEstimate": 3]))
         }
         #expect(try await client(transport).inboxUnreadCount() == 7)
-        #expect(try await client(transport).unreadEstimate(query: "is:starred") == 3)
+        #expect(try await client(transport).unreadEstimate(query: "is:starred") == 0)
         #expect(query(transport.requests[1])["q"] == ["is:starred is:unread"])
+    }
+
+    @Test func unreadCountIsExactWhenItFitsOnOnePage() async throws {
+        let one = StubTransport { _ in (200, json(["threads": [["id": "a"], ["id": "b"]], "resultSizeEstimate": 5])) }
+        #expect(try await client(one).unreadEstimate(query: "x") == 2)
+        let many = StubTransport { _ in (200, json(["threads": [["id": "a"]], "nextPageToken": "p", "resultSizeEstimate": 250])) }
+        #expect(try await client(many).unreadEstimate(query: "x") == 250)
     }
 
     @Test func offlineDuringTokenRefreshMapsToOffline() async {

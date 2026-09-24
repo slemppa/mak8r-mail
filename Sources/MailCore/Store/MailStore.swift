@@ -264,8 +264,11 @@ public final class MailStore {
     private func scheduleCountsRefresh() {
         countsTask?.cancel()
         countsTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            await self?.refreshCounts()
+            // Gmail search lags label changes by a few seconds; the second pass catches up.
+            for delay in [2, 8] {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                await self?.refreshCounts()
+            }
         }
     }
 
@@ -681,13 +684,19 @@ public final class MailStore {
 
     private func applyLabels(_ id: String, add: [String], remove: [String]) {
         changesDuringRefresh?.append(.labels(id, add: add, remove: remove))
-        if add.contains(GmailLabel.unread) || remove.contains(GmailLabel.unread) {
-            onUnreadChanged?(id, add.contains(GmailLabel.unread))
-            scheduleCountsRefresh()
-        }
+        let touchesUnread = add.contains(GmailLabel.unread) || remove.contains(GmailLabel.unread)
         if let i = threads.firstIndex(where: { $0.id == id }) {
+            let wasUnread = threads[i].isUnread
             threads[i].labelIDs.formUnion(add)
             threads[i].labelIDs.subtract(remove)
+            // The thread is in the visible view, so its count changes by one right away.
+            if searchQuery == nil, let view = activeViewID, let count = unreadCounts[view], wasUnread != threads[i].isUnread {
+                unreadCounts[view] = max(0, count + (threads[i].isUnread ? 1 : -1))
+            }
+        }
+        if touchesUnread {
+            onUnreadChanged?(id, add.contains(GmailLabel.unread))
+            scheduleCountsRefresh()
         }
         func update(_ thread: inout MailThread) {
             for m in thread.messages.indices {
