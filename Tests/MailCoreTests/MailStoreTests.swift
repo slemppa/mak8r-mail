@@ -294,6 +294,7 @@ import Testing
             func attachmentData(messageID: String, attachmentID: String) async throws -> Data { Data() }
             func inboxUnreadCount() async throws -> Int { 0 }
             func unreadEstimate(query: String) async throws -> Int { 0 }
+            func sendAsSignatures() async throws -> [SendAsSignature] { [] }
         }
         let store = MailStore(api: Revoked(), viewsStore: viewsStore)
         await store.start()
