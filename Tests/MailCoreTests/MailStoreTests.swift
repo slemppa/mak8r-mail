@@ -438,4 +438,14 @@ import Testing
         #expect(store.activeTitle == "Lähetetyt")
         #expect(ids(store) == ["s"])
     }
+
+    @Test func openInInboxSwitchesViewAndOpensThread() async {
+        api.addThread("s", in: ["is:starred"])
+        let store = await makeStore()
+        await store.selectView(store.views[3].id)
+        await store.openInInbox(threadID: "b")
+        #expect(store.activeQuery == "in:inbox")
+        #expect(store.openThread?.id == "b")
+        #expect(store.isPeekOpen)
+    }
 }

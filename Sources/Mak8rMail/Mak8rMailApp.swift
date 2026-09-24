@@ -21,6 +21,14 @@ struct Mak8rMailApp: App {
         .defaultSize(width: 680, height: 560)
         .restorationBehavior(.disabled)
 
+        MenuBarExtra {
+            MenuBarContent()
+                .environment(app)
+        } label: {
+            MenuBarLabel()
+                .environment(app)
+        }
+
         Settings {
             SettingsView()
                 .environment(app)

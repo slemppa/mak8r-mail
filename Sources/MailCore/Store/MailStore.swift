@@ -297,6 +297,14 @@ public final class MailStore {
         }
     }
 
+    /// Opens a thread from a notification or the menu bar: switches to the inbox view first.
+    public func openInInbox(threadID: String) async {
+        if activeQuery != "in:inbox", let inbox = views.first(where: { $0.query == "in:inbox" }) {
+            await selectView(inbox.id)
+        }
+        await select(threadID: threadID)
+    }
+
     /// Moves the highlight without opening the thread or marking it read.
     public func highlight(threadID: String?) {
         openGeneration += 1

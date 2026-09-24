@@ -1,6 +1,7 @@
 import AppKit
 import MailCore
 import Observation
+import ServiceManagement
 
 @MainActor @Observable
 final class AppModel {
@@ -14,6 +15,8 @@ final class AppModel {
     private(set) var phase: Phase
     var signInError: String?
     private(set) var store: MailStore?
+    private(set) var monitor: InboxMonitor?
+    @ObservationIgnored let notifier = Notifier()
     private(set) var api: GmailAPI?
     private(set) var composer: ComposeController?
     let drafts = DraftStore(directory: DraftStore.defaultDirectory)
@@ -47,6 +50,11 @@ final class AppModel {
         self.api = api
         self.composer = ComposeController(api: api, drafts: drafts)
         phase = .signedOut
+        notifier.onOpenThread = { [weak self] id in
+            guard let self else { return }
+            self.openMainWindow?()
+            if !id.isEmpty { Task { await self.openThread(id) } }
+        }
         Task {
             if await auth.isSignedIn { await startSession() }
         }
@@ -86,6 +94,8 @@ final class AppModel {
         activationObserver = nil
         await auth?.signOut()
         store = nil
+        monitor = nil
+        NSApp.dockTile.badgeLabel = nil
         signInError = message
         phase = .signedOut
     }
@@ -94,8 +104,14 @@ final class AppModel {
         guard let api else { return }
         let store = MailStore(api: api, viewsStore: ViewsConfigStore(fileURL: ViewsConfigStore.defaultURL))
         self.store = store
+        let monitor = InboxMonitor(api: api)
+        self.monitor = monitor
         phase = .ready
         await store.start()
+        _ = await monitor.check(me: store.me) // baseline: no notifications for mail already there
+        updateDockBadge()
+        await notifier.requestPermission()
+        enableLaunchAtLoginOnce()
         // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
         if UserDefaults.standard.bool(forKey: "openFirstThread"), let first = store.threads.first {
             await store.select(threadID: first.id)
@@ -127,9 +143,46 @@ final class AppModel {
         guard let store else { return }
         lastRefresh = Date()
         await store.refresh()
+        if let monitor {
+            notifier.post(await monitor.check(me: store.me))
+            updateDockBadge()
+        }
         if store.needsSignIn {
             await signOut(message: "Kirjautuminen on vanhentunut. Kirjaudu uudelleen.")
         }
+    }
+
+    // MARK: - Background: badge, notifications, login item
+
+    /// Set by the main window so notifications and the menu bar can bring it back after it was closed.
+    @ObservationIgnored var openMainWindow: (() -> Void)?
+
+    func openThread(_ id: String) async {
+        await store?.openInInbox(threadID: id)
+    }
+
+    private func updateDockBadge() {
+        let count = monitor?.unreadCount ?? 0
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+    }
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                store?.toast = "Kirjautumiskohteen muutos epäonnistui"
+            }
+        }
+    }
+
+    /// Launch at login defaults to on, set once; afterwards the Settings toggle decides.
+    private func enableLaunchAtLoginOnce() {
+        let key = "launchAtLoginConfigured"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        launchAtLogin = true
     }
 
     // MARK: - Commands

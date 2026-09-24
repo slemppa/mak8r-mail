@@ -68,6 +68,10 @@ struct RootView: View {
         .background(WindowAccessor { app.mainWindow = $0 })
         .onAppear {
             app.openComposeWindow = { id in openWindow(id: "compose", value: id) }
+            app.openMainWindow = {
+                openWindow(id: "main")
+                NSApp.activate()
+            }
             KeyboardMonitor.shared.install(app)
         }
         .onChange(of: app.phase) { _, phase in

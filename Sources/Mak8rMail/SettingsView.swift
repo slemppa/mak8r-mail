@@ -91,6 +91,13 @@ private struct AccountSettings: View {
             } else {
                 Text("Et ole kirjautunut sisään.")
             }
+            Toggle("Käynnistä kirjautuessa", isOn: Binding(
+                get: { app.launchAtLogin },
+                set: { app.launchAtLogin = $0 }
+            ))
+            Text("Sovellus jää valikkoriville, kun ikkuna suljetaan, ja ilmoittaa uusista viesteistä.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             LabeledContent("Versio", value: MailCoreInfo.version)
         }
         .formStyle(.grouped)
