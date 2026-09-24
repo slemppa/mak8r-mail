@@ -16,6 +16,7 @@ final class AppModel {
     var signInError: String?
     @ObservationIgnored let notifier = Notifier()
     let drafts = DraftStore(directory: DraftStore.defaultDirectory)
+    let settings = SettingsStore.live()
 
     /// One session per signed-in account, in sidebar order.
     private(set) var sessions: [AccountSession] = []
@@ -89,6 +90,7 @@ final class AppModel {
         }
         signInError = nil
         accounts = list
+        settings.preload(list.emails)
         for email in list.emails {
             let session = AccountSession.live(email: email, config: config, drafts: drafts)
             sessions.append(session)
@@ -110,12 +112,14 @@ final class AppModel {
     }
 
     private func start(_ session: AccountSession) async {
+        applyReadingSettings(to: session.store)
         await session.store.start()
         _ = await session.monitor.check(me: session.email) // baseline: no notifications for mail already there
         if session.store.needsSignIn { markExpired(session.email) }
         updateDockBadge()
         // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
-        if session.email == accounts.active, UserDefaults.standard.bool(forKey: "openFirstThread"),
+        let openFirst = settings.app.openFirstThread || UserDefaults.standard.bool(forKey: "openFirstThread")
+        if session.email == accounts.active, openFirst,
            let first = session.store.threads.first {
             await session.store.select(threadID: first.id)
         }
@@ -176,6 +180,7 @@ final class AppModel {
                 guard let tokens = await auth.currentTokens() else { throw AuthError.badResponse }
                 KeychainTokenStore.forAccount(email).save(tokens)
                 sessions.removeAll { $0.email == email }
+                settings.preload([email])
                 let session = AccountSession.live(email: email, config: config, drafts: drafts)
                 sessions.append(session)
                 sessions.sort { a, b in (accounts.emails.firstIndex(of: a.email) ?? .max) < (accounts.emails.firstIndex(of: b.email) ?? .max) }
@@ -243,7 +248,9 @@ final class AppModel {
         if let store, phase == .ready { await store.refresh() }
         for session in sessions where !expired.contains(session.email) {
             let events = await session.monitor.check(me: session.email)
-            notifier.post(events, account: sessions.count > 1 ? session.email : nil)
+            if settings.account(session.email).notificationsEnabled {
+                notifier.post(events, account: sessions.count > 1 ? session.email : nil, sound: settings.app.notificationSound)
+            }
             if session.store.needsSignIn { markExpired(session.email) }
         }
         updateDockBadge()
@@ -265,8 +272,26 @@ final class AppModel {
     }
 
     private func updateDockBadge() {
-        let count = totalUnread
+        let count = settings.app.dockBadge ? totalUnread : 0
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+    }
+
+    // MARK: - Settings
+
+    /// Pushes changed app settings to every account's store and the Dock.
+    func applySettings() {
+        for session in sessions { applyReadingSettings(to: session.store) }
+        updateDockBadge()
+    }
+
+    private func applyReadingSettings(to store: MailStore) {
+        store.markReadPolicy = settings.app.markRead
+        store.afterArchive = settings.app.afterArchive
+    }
+
+    var menuBarIconShown: Bool {
+        get { settings.app.menuBarIcon }
+        set { settings.app.menuBarIcon = newValue }
     }
 
     var launchAtLogin: Bool {

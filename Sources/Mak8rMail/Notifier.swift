@@ -19,10 +19,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// - Parameter account: shown as the subtitle's prefix when several accounts are signed in.
-    func post(_ events: [NewMailEvent], account: String? = nil) {
+    func post(_ events: [NewMailEvent], account: String? = nil, sound: Bool = true) {
         for event in events {
             let content = UNMutableNotificationContent()
-            content.sound = .default
+            content.sound = sound ? .default : nil
             content.threadIdentifier = "new-mail"
             let id: String
             switch event {
@@ -43,7 +43,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        notification.request.content.sound == nil ? [.banner, .list] : [.banner, .sound, .list]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

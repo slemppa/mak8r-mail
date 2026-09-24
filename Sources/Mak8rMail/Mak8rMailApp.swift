@@ -21,7 +21,7 @@ struct Mak8rMailApp: App {
         .defaultSize(width: 680, height: 560)
         .restorationBehavior(.disabled)
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $app.menuBarIconShown) {
             MenuBarContent()
                 .environment(app)
         } label: {
