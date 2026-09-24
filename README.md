@@ -1,6 +1,6 @@
 # Mak8r Mail
 
-Rauhallinen, oma Gmail-sovellus Macille. Natiivi SwiftUI-sovellus ilman palvelinta
+Rauhallinen, oma Gmail-sovellus Macille ja iPhonelle. Natiivi SwiftUI-sovellus ilman palvelinta
 tai tietokantaa: posti luetaan ja käsitellään suoraan Gmail API:n kautta.
 
 - Kolme palstaa: näkymät, ketjulista, luettava ketju
@@ -51,6 +51,52 @@ Koodia voi muokata Xcodessa: `open Package.swift`.
 Sovellus allekirjoitetaan vain paikallisesti, joten macOS saattaa uuden
 käännöksen jälkeen kysyä kerran lupaa Keychainin käyttöön. Valitse *Always Allow*.
 
+## iPhone
+
+Sama logiikka (`MailCore`) ja sovellusmalli (`AppModel`) kuin Macissa; iPhonella on oma
+SwiftUI-käyttöliittymä kansiossa `iOS/`. Vaatii iOS 26:n.
+
+### 1. Google Cloud: iOS-asiakas
+
+Samaan projektiin kuin Mac-versio: **Clients → Create client** → tyyppi **iOS**,
+bundle ID `fi.mak8r.mail.ios`. iOS-asiakkaalla ei ole client secretiä. Kopioi client ID
+tiedostoon `Config/Secrets.xcconfig`:
+
+```
+GOOGLE_IOS_CLIENT_ID = 1234567890-xyz.apps.googleusercontent.com
+DEVELOPMENT_TEAM = ABCDE12345
+```
+
+`DEVELOPMENT_TEAM` on Apple Developer -tiimisi tunnus (developer.apple.com → Membership).
+
+### 2. Käännös ja asennus
+
+```sh
+brew install xcodegen   # kerran
+make ios                # luo iOS/Mak8rMail.xcodeproj ja avaa sen Xcodessa
+```
+
+Kytke iPhone kaapelilla (tai samaan verkkoon), valitse se Xcodessa kohteeksi ja paina ▶.
+Ensimmäisellä kerralla iPhonessa pitää sallia kehittäjätila (*Asetukset → Tietosuoja ja
+turvallisuus → Kehittäjätila*). Maksullisella Apple Developer -tilillä asennus on
+voimassa vuoden; TestFlightin kautta (*Product → Archive → Distribute*) päivitykset
+tulevat ilman kaapelia.
+
+Xcode-projekti luodaan aina `project.yml`:stä, eikä sitä viedä gitiin. Aja `make ios`
+uudelleen, kun lisäät tiedostoja.
+
+### Erot Mac-versioon
+
+- Pyyhkäisyt: vasemmalle arkistoi / roskakoriin, oikealle luettu / tähti. *Valitse*
+  valitsee useita.
+- Tilit, näkymät ja asetukset ovat vasemman yläkulman valikossa.
+- Liitteet aukeavat Quick Lookissa; jakopainikkeella ne tallentuvat Tiedostoihin.
+- Uudet viestit tarkistetaan taustalla silloin, kun iOS sen sallii (yleensä harvemmin
+  kuin kerran vartissa). Välittömiä ilmoituksia varten tarvittaisiin palvelin, jota
+  sovelluksessa ei ole. Jos iOS on sulkenut sovelluksen kokonaan, ensimmäinen
+  taustatarkistus vain kirjaa nykytilan eikä ilmoita.
+- Peruutusviivettä odottavat viestit lähetetään heti, kun sovellus siirtyy taustalle.
+
 ## Pikanäppäimet
 
 Toimivat pääikkunassa, kun et kirjoita tekstikenttään. Yhden näppäimen pikanäppäimiä voi vaihtaa kohdassa Asetukset → Pikanäppäimet.
@@ -85,6 +131,8 @@ Asetuksissa (⌘,) ovat allekirjoitukset tileittäin (oma tai Gmailista tuotu), 
 ## Rakenne
 
 - `Sources/MailCore` – logiikka (OAuth, Gmail API, MIME, tila). Kaikki testattu.
-- `Sources/Mak8rMail` – SwiftUI-käyttöliittymä.
+- `Sources/Mak8rMail` – Macin SwiftUI-käyttöliittymä. `AppModel`, `Theme`, `Notifier`,
+  `ThreadWebView` ja `RelativeDate` ovat yhteisiä iPhonen kanssa.
+- `iOS/` – iPhone-sovellus: `project.yml` (XcodeGen) ja iPhonen näkymät.
 - `Tests/MailCoreTests` – Swift Testing -testit.
 - `docs/superpowers/` – suunnitelma ja speksi.

@@ -45,6 +45,10 @@ targets:
         GoogleClientID: $(GOOGLE_IOS_CLIENT_ID)
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - fi.mak8r.mail.refresh
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
