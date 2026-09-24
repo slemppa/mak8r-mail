@@ -94,4 +94,29 @@ import Testing
         let d = ComposeFactory.new()
         #expect(d.to.isEmpty && d.subject.isEmpty && d.body.isEmpty && d.threadID == nil)
     }
+
+    @Test func newMessageGetsSignature() {
+        let sig = Signature(name: "Lyhyt", text: "-S")
+        let draft = ComposeFactory.new(signature: sig)
+        #expect(draft.body == "\n\n-- \n-S")
+        #expect(draft.signatureID == sig.id)
+        #expect(ComposeFactory.new().body == "")
+    }
+
+    @Test func replySignatureGoesAboveQuote() {
+        let sig = Signature(name: "Lyhyt", text: "-S")
+        let m = sampleMessage()
+        let plain = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
+        let signed = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, signature: sig, timeZone: helsinki)
+        #expect(signed.body == "\n\n-- \n-S" + plain.body)
+        #expect(signed.signatureID == sig.id)
+    }
+
+    @Test func forwardSignatureGoesAboveForwardedMessage() {
+        let sig = Signature(name: "Lyhyt", text: "-S")
+        let m = sampleMessage()
+        let plain = ComposeFactory.forward(m, in: thread(m), timeZone: helsinki)
+        let signed = ComposeFactory.forward(m, in: thread(m), signature: sig, timeZone: helsinki)
+        #expect(signed.body == "\n\n-- \n-S" + plain.body)
+    }
 }
