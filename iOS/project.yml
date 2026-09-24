@@ -30,6 +30,10 @@ targets:
         group: Shared
       - path: ../Sources/Mak8rMail/Notifier.swift
         group: Shared
+      - path: ../Sources/Mak8rMail/ThreadWebView.swift
+        group: Shared
+      - path: ../Sources/Mak8rMail/RelativeDate.swift
+        group: Shared
     dependencies:
       - package: Mak8rMail
         product: MailCore

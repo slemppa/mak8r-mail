@@ -1,10 +1,17 @@
+#if os(macOS)
+import AppKit
+typealias PlatformViewRepresentable = NSViewRepresentable
+#else
+import UIKit
+typealias PlatformViewRepresentable = UIViewRepresentable
+#endif
 import MailCore
 import SwiftUI
 import WebKit
 
 /// Shows a rendered thread. Mail scripts are blocked by the iframe sandbox and the document's CSP
 /// (see ThreadHTML); remote loads are blocked by the CSP and a content rule list unless allowed.
-struct ThreadWebView: NSViewRepresentable {
+struct ThreadWebView: PlatformViewRepresentable {
     let html: String
     let allowRemoteContent: Bool
     let onAttachment: (ThreadHTML.AttachmentAction) -> Void
@@ -13,27 +20,47 @@ struct ThreadWebView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> WKWebView {
+    #if os(macOS)
+    func makeNSView(context: Context) -> WKWebView { makeWebView(context: context) }
+    func updateNSView(_ webView: WKWebView, context: Context) { update(webView, context: context) }
+    #else
+    func makeUIView(context: Context) -> WKWebView { makeWebView(context: context) }
+    func updateUIView(_ webView: WKWebView, context: Context) { update(webView, context: context) }
+    #endif
+
+    private func makeWebView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         // Must be on: WebKit does not load srcdoc iframes otherwise (mail bodies would be blank).
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.websiteDataStore = .nonPersistent()
+        #if os(iOS)
+        config.userContentController.addUserScript(WKUserScript(source: Self.viewportScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        config.dataDetectorTypes = [.link, .phoneNumber]
+        #endif
         config.userContentController.addUserScript(WKUserScript(source: Self.resizeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
+        #if os(macOS)
         webView.setValue(false, forKey: "drawsBackground")
+        #else
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        #endif
         return webView
     }
 
-    func updateNSView(_ webView: WKWebView, context: Context) {
+    private func update(_ webView: WKWebView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onAttachment = onAttachment
         coordinator.onMailto = onMailto
+        #if os(macOS)
         if coordinator.focusRequest != focusRequest {
             coordinator.focusRequest = focusRequest
             webView.window?.makeFirstResponder(webView)
         }
+        #endif
         guard coordinator.loadedHTML != html || coordinator.loadedRemote != allowRemoteContent else { return }
         coordinator.loadedHTML = html
         coordinator.loadedRemote = allowRemoteContent
@@ -69,7 +96,7 @@ struct ThreadWebView: NSViewRepresentable {
             case .cancel:
                 return .cancel
             case .openInBrowser:
-                NSWorkspace.shared.open(url)
+                ThreadWebView.openExternally(url)
                 return .cancel
             case .compose(let address):
                 onMailto(address)
@@ -82,11 +109,30 @@ struct ThreadWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                NSWorkspace.shared.open(url)
+                ThreadWebView.openExternally(url)
             }
             return nil
         }
     }
+
+    @MainActor
+    static func openExternally(_ url: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        UIApplication.shared.open(url)
+        #endif
+    }
+
+    /// Fits the thread to the phone's width; the rendered document is written for a desktop window.
+    static let viewportScript = """
+    (function () {
+      var m = document.createElement('meta');
+      m.name = 'viewport';
+      m.content = 'width=device-width, initial-scale=1';
+      document.head.appendChild(m);
+    })();
+    """
 
     static let resizeScript = """
     (function () {
