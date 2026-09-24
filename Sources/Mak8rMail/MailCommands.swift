@@ -19,7 +19,11 @@ struct MailCommands: Commands {
             item("Arkistoi", "e") { await app.store?.archive() }
             item("Tähti päälle/pois", "s") { await app.store?.toggleStar() }
             item("Roskakoriin", "#") { await app.store?.trash() }
+            item("Merkitse luetuksi", "⇧I") { await app.store?.markRead() }
             item("Merkitse lukemattomaksi", "⇧U") { await app.store?.markUnread() }
+            Divider()
+            item("Valitse", "x") { await app.perform(.toggleCheck) }
+            item("Valitse kaikki", "⌘A") { app.store?.checkAll() }
             Divider()
             item("Kumoa toiminto", "⌘Z") { await app.store?.undo() }
                 .disabled(app.store?.canUndo != true)

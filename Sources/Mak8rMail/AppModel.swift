@@ -119,6 +119,12 @@ final class AppModel {
            let first = session.store.threads.first {
             await session.store.select(threadID: first.id)
         }
+        // `-checkThreads 3` pre-selects rows for screenshots of multi-select.
+        if session.email == accounts.active {
+            for thread in session.store.threads.prefix(UserDefaults.standard.integer(forKey: "checkThreads")) {
+                session.store.toggleChecked(thread.id)
+            }
+        }
     }
 
     private func startBackground() async {
@@ -302,7 +308,7 @@ final class AppModel {
                 await store.selectNext()
             }
         case .back:
-            if store.isPeekOpen { store.closePeek() }
+            if !store.checkedIDs.isEmpty { store.clearChecked() } else if store.isPeekOpen { store.closePeek() }
         case .archive: await store.archive()
         case .star: await store.toggleStar()
         case .trash: await store.trash()
@@ -313,6 +319,10 @@ final class AppModel {
         case .compose: openCompose(.new)
         case .search: searchFocusRequest += 1
         case .undo: await store.undo()
+        case .toggleCheck:
+            if let id = store.selectedThreadID { store.toggleChecked(id) }
+        case .checkAll: store.checkAll()
+        case .markRead: await store.markRead()
         }
     }
 

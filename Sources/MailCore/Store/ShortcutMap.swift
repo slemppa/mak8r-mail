@@ -4,12 +4,18 @@ public enum MailCommand: Sendable, Equatable {
     case archive, star, trash, markUnread
     case reply, replyAll, forward, compose, search
     case undo
+    case toggleCheck, checkAll, markRead
 }
 
 public enum ShortcutMap {
     public static func command(for characters: String, command: Bool, control: Bool, option: Bool) -> MailCommand? {
         if command {
-            return (!control && !option && characters == "z") ? .undo : nil
+            guard !control, !option else { return nil }
+            switch characters {
+            case "z": return .undo
+            case "a": return .checkAll
+            default: return nil
+            }
         }
         guard !control, !option else { return nil }
         switch characters {
@@ -26,6 +32,8 @@ public enum ShortcutMap {
         case "f": return .forward
         case "c": return .compose
         case "/": return .search
+        case "x": return .toggleCheck
+        case "I": return .markRead
         default: return nil
         }
     }

@@ -31,7 +31,9 @@ struct ThreadListView: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
             ToolbarItem {
-                if store.isPeekOpen {
+                if !store.checkedIDs.isEmpty {
+                    BulkToolbar(store: store)
+                } else if store.isPeekOpen {
                     PeekToolbar(store: store)
                 } else if store.isLoading {
                     ProgressView().controlSize(.small)
@@ -44,6 +46,19 @@ struct ThreadListView: View {
                     .help("Päivitä (⌘R)")
                 }
             }
+        }
+    }
+
+    /// ⌘-click toggles, ⇧-click extends the multi-selection, a plain click opens the thread.
+    private func tap(_ id: String) {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.command) {
+            store.toggleChecked(id)
+        } else if flags.contains(.shift) {
+            store.checkRange(to: id)
+        } else {
+            store.clearChecked()
+            Task { await store.select(threadID: id) }
         }
     }
 
@@ -65,9 +80,15 @@ struct ThreadListView: View {
                             .padding(.horizontal, 12)
                         Divider().padding(.horizontal, 12)
                         ForEach(group.threads) { thread in
-                            ThreadRow(thread: thread, selected: thread.id == store.selectedThreadID)
-                                .id(thread.id)
-                                .onTapGesture { Task { await store.select(threadID: thread.id) } }
+                            ThreadRow(
+                                thread: thread,
+                                selected: thread.id == store.selectedThreadID,
+                                checked: store.checkedIDs.contains(thread.id),
+                                selecting: !store.checkedIDs.isEmpty,
+                                onToggleCheck: { store.toggleChecked(thread.id) }
+                            )
+                            .id(thread.id)
+                            .onTapGesture { tap(thread.id) }
                                 .onAppear {
                                     if thread.id == store.threads.last?.id, store.canLoadMore {
                                         Task { await store.loadMore() }
@@ -98,13 +119,14 @@ struct ThreadListView: View {
 struct ThreadRow: View {
     let thread: ThreadSummary
     let selected: Bool
+    var checked = false
+    var selecting = false
+    var onToggleCheck: () -> Void = {}
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(thread.isUnread ? Color.accentColor : .clear)
-                .frame(width: 6, height: 6)
+            leading
             HStack(spacing: 5) {
                 Text(thread.sender)
                     .fontWeight(thread.isUnread ? .semibold : .regular)
@@ -134,10 +156,61 @@ struct ThreadRow: View {
         .padding(.vertical, 9)
         .contentShape(Rectangle())
         .background(
-            selected ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
+            checked || selected ? AnyShapeStyle(Color.accentColor.opacity(checked ? 0.16 : 0.12)) : hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
             in: RoundedRectangle(cornerRadius: 6)
         )
         .onHover { hovering = $0 }
+    }
+
+    /// Unread dot normally; a selection circle on hover, while selecting, or when checked.
+    @ViewBuilder
+    private var leading: some View {
+        if checked || selecting || hovering {
+            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 14))
+                .foregroundStyle(checked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onToggleCheck)
+                .help("Valitse (x)")
+        } else {
+            Circle()
+                .fill(thread.isUnread ? Color.accentColor : .clear)
+                .frame(width: 6, height: 6)
+                .frame(width: 16, height: 16)
+        }
+    }
+}
+
+/// Actions for the multi-selection, shown in the toolbar.
+struct BulkToolbar: View {
+    let store: MailStore
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(store.checkedIDs.count == 1 ? "1 valittu" : "\(store.checkedIDs.count) valittu")
+                .font(.system(size: 13, weight: .medium))
+                .padding(.horizontal, 8)
+            button("archivebox", "Arkistoi (e)") { await store.archive() }
+            button("trash", "Roskakoriin (#)") { await store.trash() }
+            button("star", "Tähti (s)") { await store.toggleStar() }
+            button("envelope.open", "Merkitse luetuksi (⇧I)") { await store.markRead() }
+            button("envelope.badge", "Merkitse lukemattomaksi (⇧U)") { await store.markUnread() }
+            Divider().frame(height: 16).padding(.horizontal, 6)
+            button("xmark", "Tyhjennä valinta (esc)") { store.clearChecked() }
+        }
+    }
+
+    private func button(_ symbol: String, _ help: String, action: @escaping @MainActor () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(help)
     }
 }
 

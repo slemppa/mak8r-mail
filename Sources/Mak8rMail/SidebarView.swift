@@ -9,6 +9,7 @@ struct SidebarView: View {
     @State private var naming = false
     @State private var newViewName = ""
     @FocusState private var searchFocused: Bool
+    @State private var showAccounts = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -64,22 +65,8 @@ struct SidebarView: View {
 
     private var account: some View {
         HStack(spacing: 10) {
-            Menu {
-                ForEach(app.accounts.emails, id: \.self) { email in
-                    Button {
-                        app.switchAccount(email)
-                    } label: {
-                        if email == app.accounts.active {
-                            Label(email, systemImage: "checkmark")
-                        } else if app.expired.contains(email) {
-                            Label(email, systemImage: "exclamationmark.triangle")
-                        } else {
-                            Text(email)
-                        }
-                    }
-                }
-                Divider()
-                Button("Lisää tili…") { app.signIn() }
+            Button {
+                showAccounts.toggle()
             } label: {
                 HStack(spacing: 10) {
                     Circle()
@@ -96,11 +83,11 @@ struct SidebarView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
             .help("Vaihda tiliä")
+            .popover(isPresented: $showAccounts, arrowEdge: .bottom) {
+                AccountSwitcher(isPresented: $showAccounts)
+            }
             Spacer(minLength: 4)
             Button {
                 app.openCompose(.new)
@@ -152,9 +139,7 @@ struct SidebarView: View {
     }
 
     private var displayName: String {
-        guard let me = app.me else { return "" }
-        let local = me.split(separator: "@").first.map(String.init) ?? me
-        return local.split(separator: ".").map { $0.capitalized }.joined(separator: " ")
+        app.me.map(AccountName.display) ?? ""
     }
 
     private var initial: String { String(displayName.prefix(1)) }
