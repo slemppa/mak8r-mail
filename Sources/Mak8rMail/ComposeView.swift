@@ -39,6 +39,8 @@ struct ComposeView: View {
     @State private var showBcc = false
     @State private var error: String?
     @State private var importing = false
+    @State private var confirmMissingAttachment = false
+    @State private var bodySelection: TextSelection?
     @FocusState private var focus: Field?
 
     private enum Field { case to, body }
@@ -62,7 +64,7 @@ struct ComposeView: View {
                 if showBcc || !draft.bcc.isEmpty { field("Piilokopio", text: $session.draft.bcc) }
                 field("Aihe", text: $session.draft.subject)
             }
-            TextEditor(text: $session.draft.body)
+            TextEditor(text: $session.draft.body, selection: $bodySelection)
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 14)
@@ -102,7 +104,7 @@ struct ComposeView: View {
                 if app.accounts.emails.count > 1, session.draft.threadID == nil {
                     Picker("", selection: Binding(
                         get: { session.draft.account ?? app.me ?? "" },
-                        set: { session.draft.account = $0 }
+                        set: { switchAccount(to: $0) }
                     )) {
                         ForEach(app.accounts.emails, id: \.self) { Text($0).tag($0) }
                     }
@@ -112,11 +114,45 @@ struct ComposeView: View {
                     Text(session.draft.account ?? app.me ?? "")
                 }
                 Spacer()
+                if !signatures.isEmpty || session.draft.signatureID != nil {
+                    Picker("Allekirjoitus", selection: Binding(
+                        get: { session.draft.signatureID },
+                        set: { id in switchSignature(to: signatures.first { $0.id == id }) }
+                    )) {
+                        Text("Ei allekirjoitusta").tag(UUID?.none)
+                        ForEach(signatures) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                    .fixedSize()
+                }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
             Divider()
         }
+    }
+
+    private var accountEmail: String { session.draft.account ?? app.me ?? "" }
+
+    private var signatures: [Signature] { app.settings.account(accountEmail).signatures }
+
+    /// Swaps the signature in the body; an edited one is left alone and the new one goes at the cursor.
+    private func switchSignature(to new: Signature?, from account: String? = nil) {
+        let oldList = app.settings.account(account ?? accountEmail).signatures
+        let old = oldList.first { $0.id == session.draft.signatureID }
+        var point: String.Index?
+        if case .selection(let range) = bodySelection?.indices {
+            point = range.lowerBound.samePosition(in: session.draft.body)
+        }
+        session.draft.body = SignatureInserter.replace(old, with: new, in: session.draft.body, insertionPoint: point)
+        session.draft.signatureID = new?.id
+    }
+
+    /// A new message sent from another account takes that account's signature.
+    private func switchAccount(to email: String) {
+        let previous = accountEmail
+        session.draft.account = email
+        guard previous != email else { return }
+        switchSignature(to: app.settings.account(email).signature(for: .new), from: previous)
     }
 
     private func field(_ label: String, text: Binding<String>, trailing: AnyView? = nil) -> some View {
@@ -164,7 +200,11 @@ struct ComposeView: View {
     private var bottomBar: some View {
         HStack(spacing: 14) {
             Button {
-                Task { await send() }
+                if app.settings.app.warnMissingAttachment, AttachmentReminder.shouldWarn(draft) {
+                    confirmMissingAttachment = true
+                } else {
+                    Task { await send() }
+                }
             } label: {
                 if sending { ProgressView().controlSize(.small) } else { Text("Lähetä") }
             }
@@ -172,6 +212,11 @@ struct ComposeView: View {
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(sending)
             .help("Lähetä (⌘↩)")
+            .confirmationDialog("Mainitsit liitteen, mutta viestissä ei ole liitettä.", isPresented: $confirmMissingAttachment) {
+                Button("Lisää liite") { importing = true }
+                Button("Lähetä silti") { Task { await send() } }
+                Button("Peru", role: .cancel) {}
+            }
             Button {
                 importing = true
             } label: {

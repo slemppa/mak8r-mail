@@ -17,6 +17,8 @@ final class AppModel {
     @ObservationIgnored let notifier = Notifier()
     let drafts = DraftStore(directory: DraftStore.defaultDirectory)
     let settings = SettingsStore.live()
+    /// Sent messages waiting out the undo-send delay.
+    @ObservationIgnored private(set) var pendingSends: PendingSends!
 
     /// One session per signed-in account, in sidebar order.
     private(set) var sessions: [AccountSession] = []
@@ -53,11 +55,14 @@ final class AppModel {
 
     init() {
         config = OAuthConfig.fromBundle()
-        guard config != nil else {
-            phase = .missingConfig
-            return
-        }
-        phase = .signedOut
+        phase = config == nil ? .missingConfig : .signedOut
+        pendingSends = PendingSends(
+            send: { [weak self] draft in try await self?.deliver(draft) },
+            onFailure: { [weak self] draft, _ in
+                self?.session(for: draft)?.store.toast = "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
+            }
+        )
+        guard config != nil else { return }
         notifier.onOpenThread = { [weak self] id, account in
             guard let self else { return }
             self.openMainWindow?()
@@ -370,10 +375,27 @@ final class AppModel {
         }
     }
 
-    /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
+    /// Checks the recipients, then sends after the undo-send delay (at once when it is off).
     func send(_ draft: Draft) async throws {
+        try ComposeController.validate(draft)
+        try await pendingSends.enqueue(draft, delaySeconds: settings.app.undoSendSeconds)
+    }
+
+    /// Takes a message back during the undo-send delay and reopens it for editing.
+    func undoSend(_ id: UUID) {
+        guard let draft = pendingSends.cancel(id: id) else { return }
+        // Still saved on disk; not registered in openDrafts, so it opens as a restored draft.
+        openComposeWindow?(draft.id)
+    }
+
+    private func session(for draft: Draft) -> AccountSession? {
         let email = draft.account ?? accounts.active
-        guard let session = sessions.first(where: { $0.email == email }) else { throw GmailError.offline }
+        return sessions.first { $0.email == email }
+    }
+
+    /// Sends from the draft's account (the active one for drafts saved before multiple accounts).
+    private func deliver(_ draft: Draft) async throws {
+        guard let session = session(for: draft) else { throw GmailError.offline }
         try await session.composer.send(draft, from: session.email)
         session.store.toast = "Viesti lähetetty"
         if draft.threadID != nil {
@@ -397,16 +419,18 @@ final class AppModel {
 
     func draft(for kind: ComposeKind) -> Draft? {
         guard let store, let me else { return nil }
+        let account = settings.account(me)
         var draft: Draft
         switch kind {
         case .new:
-            draft = ComposeFactory.new()
+            draft = ComposeFactory.new(signature: account.signature(for: .new))
         case .reply, .replyAll, .forward:
             guard let thread = store.openThread, let message = thread.messages.last else { return nil }
+            let signature = account.signature(for: .reply)
             switch kind {
-            case .reply: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: false)
-            case .replyAll: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: true)
-            default: draft = ComposeFactory.forward(message, in: thread)
+            case .reply: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: false, signature: signature)
+            case .replyAll: draft = ComposeFactory.reply(to: message, in: thread, me: me, all: true, signature: signature)
+            default: draft = ComposeFactory.forward(message, in: thread, signature: signature)
             }
         }
         draft.account = me
