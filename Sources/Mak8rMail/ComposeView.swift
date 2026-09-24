@@ -85,7 +85,10 @@ struct ComposeView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }
         }
-        .onAppear { focus = draft.to.isEmpty ? .to : .body }
+        .onAppear {
+            focus = draft.to.isEmpty ? .to : .body
+            if let failed = app.sendErrors.removeValue(forKey: draft.id) { error = failed }
+        }
         .task(id: session.autosaveKey) {
             // Autosave two seconds after the last edit.
             try? await Task.sleep(for: .seconds(2))
@@ -252,16 +255,8 @@ struct ComposeView: View {
         do {
             try await session.send()
             dismiss()
-        } catch ComposeError.noRecipients {
-            error = "Lisää vähintään yksi vastaanottaja."
-        } catch ComposeError.invalidAddress(let address) {
-            error = "Virheellinen osoite: \(address)"
-        } catch ComposeError.tooLarge {
-            error = "Viesti on liian suuri (yli 35 Mt)."
-        } catch GmailError.offline {
-            error = "Ei yhteyttä. Viesti on tallessa luonnoksena."
         } catch {
-            self.error = "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
+            self.error = AppModel.sendErrorMessage(error)
         }
     }
 }

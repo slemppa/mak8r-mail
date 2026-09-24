@@ -9,7 +9,7 @@ public enum SignatureInserter {
     /// (end of body when nil).
     public static func replace(_ old: Signature?, with new: Signature?, in body: String, insertionPoint: String.Index?) -> String {
         if old == new { return body }
-        if let old, let range = body.range(of: block(old)) {
+        if let old, let range = untouchedRange(of: block(old), in: body) {
             var lower = range.lowerBound
             if new == nil {
                 while lower > body.startIndex, body[body.index(before: lower)] == "\n" {
@@ -23,5 +23,15 @@ public enum SignatureInserter {
         var out = body
         out.insert(contentsOf: "\n\n" + block(new), at: point)
         return out
+    }
+
+    /// First copy of `block` that ends the body or a line; one followed by more typed text counts as edited.
+    private static func untouchedRange(of block: String, in body: String) -> Range<String.Index>? {
+        var searchStart = body.startIndex
+        while let range = body.range(of: block, range: searchStart..<body.endIndex) {
+            if range.upperBound == body.endIndex || body[range.upperBound] == "\n" { return range }
+            searchStart = body.index(after: range.lowerBound)
+        }
+        return nil
     }
 }

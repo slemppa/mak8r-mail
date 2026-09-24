@@ -55,7 +55,7 @@ import Testing
         let a = Draft(body: "a"), b = Draft(body: "b")
         try await p.enqueue(a, delaySeconds: 20)
         try await p.enqueue(b, delaySeconds: 20)
-        await p.flush()
+        _ = await p.flush()
         await p.settle()
         #expect(log.sent == [a.id, b.id])
         #expect(p.items.isEmpty)
@@ -71,11 +71,42 @@ import Testing
 
     @Test func delayedFailureIsReported() async throws {
         let log = Log()
+        let p = make(elapses: true, failing: true, log: log)
+        let d = Draft(body: "a")
+        try await p.enqueue(d, delaySeconds: 10)
+        await p.settle()
+        #expect(log.failed == [d.id])
+        #expect(p.items.isEmpty)
+    }
+
+    @Test func flushReturnsFailuresInsteadOfReporting() async throws {
+        let log = Log()
         let p = make(elapses: false, failing: true, log: log)
         let d = Draft(body: "a")
         try await p.enqueue(d, delaySeconds: 10)
-        await p.flush()
-        #expect(log.failed == [d.id])
+        let failed = await p.flush()
+        #expect(failed.map(\.id) == [d.id])
+        #expect(log.failed.isEmpty)
+    }
+
+    @Test func flushWaitsForSendAlreadyInFlight() async throws {
+        let log = Log()
+        let gate = AsyncStream<Void>.makeStream()
+        let p = PendingSends(
+            sleep: { _ in },
+            send: { draft in
+                for await _ in gate.stream { break }
+                log.sent.append(draft.id)
+            },
+            onFailure: { draft, _ in log.failed.append(draft.id) }
+        )
+        let d = Draft(body: "a")
+        try await p.enqueue(d, delaySeconds: 10)
+        while !p.isSending { await Task.yield() }
         #expect(p.items.isEmpty)
+        async let flushed = p.flush()
+        gate.continuation.yield()
+        _ = await flushed
+        #expect(log.sent == [d.id])
     }
 }

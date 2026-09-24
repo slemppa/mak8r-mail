@@ -81,9 +81,7 @@ final class AppModel {
         phase = config == nil ? .missingConfig : .signedOut
         pendingSends = PendingSends(
             send: { [weak self] draft in try await self?.deliver(draft) },
-            onFailure: { [weak self] draft, _ in
-                self?.session(for: draft)?.store.toast = "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
-            }
+            onFailure: { [weak self] draft, error in self?.reopenFailed(draft, error: error) }
         )
         guard config != nil else { return }
         notifier.onOpenThread = { [weak self] id, account in
@@ -399,9 +397,35 @@ final class AppModel {
     }
 
     /// Checks the recipients, then sends after the undo-send delay (at once when it is off).
+    /// The sending account is fixed now, so switching accounts during the delay changes nothing.
     func send(_ draft: Draft) async throws {
         try ComposeController.validate(draft)
-        try await pendingSends.enqueue(draft, delaySeconds: settings.app.undoSendSeconds)
+        var pinned = draft
+        if pinned.account == nil {
+            pinned.account = accounts.active
+            try? drafts.save(pinned)
+        }
+        try await pendingSends.enqueue(pinned, delaySeconds: settings.app.undoSendSeconds)
+    }
+
+    /// Errors for drafts whose delayed send failed; the reopened compose window shows them.
+    var sendErrors: [UUID: String] = [:]
+
+    /// A delayed send failed: bring the draft back in its own window with the error.
+    func reopenFailed(_ draft: Draft, error: Error) {
+        sendErrors[draft.id] = Self.sendErrorMessage(error)
+        openMainWindow?()
+        openComposeWindow?(draft.id)
+    }
+
+    static func sendErrorMessage(_ error: Error) -> String {
+        switch error {
+        case ComposeError.noRecipients: "Lisää vähintään yksi vastaanottaja."
+        case ComposeError.invalidAddress(let address): "Virheellinen osoite: \(address)"
+        case ComposeError.tooLarge: "Viesti on liian suuri (yli 35 Mt)."
+        case GmailError.offline: "Ei yhteyttä. Viesti on tallessa luonnoksena."
+        default: "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
+        }
     }
 
     /// Takes a message back during the undo-send delay and reopens it for editing.
@@ -428,7 +452,8 @@ final class AppModel {
 
     /// Drafts left over from an earlier session that no window is showing.
     var unsentDrafts: [Draft] {
-        drafts.all().filter { openDrafts[$0.id] == nil }
+        let pending = Set(pendingSends.items.map(\.id))
+        return drafts.all().filter { openDrafts[$0.id] == nil && !pending.contains($0.id) }
     }
 
     func restoreDrafts() {

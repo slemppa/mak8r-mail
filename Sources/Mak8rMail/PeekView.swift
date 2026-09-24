@@ -72,7 +72,9 @@ struct PeekView: View {
                         Task { await AttachmentActions.perform(action, thread: thread, app: app) }
                     },
                     onMailto: { address in
-                        app.openComposeWindow?(app.compose(Draft(to: address)))
+                        guard var draft = app.draft(for: .new) else { return }
+                        draft.to = address
+                        app.openComposeWindow?(app.compose(draft))
                     },
                     focusRequest: app.detailFocusRequest
                 )

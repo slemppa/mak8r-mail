@@ -13,8 +13,14 @@ public final class PendingSends {
     }
 
     public private(set) var items: [Item] = []
+    /// A message whose delay is over and whose send is still running.
+    public var isSending: Bool { !inFlight.isEmpty }
 
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
+    private var inFlight: [UUID: Task<Void, Never>] = [:]
+    /// Failures of sends that were already running when `flush` started.
+    @ObservationIgnored private var flushFailures: [Draft] = []
+    @ObservationIgnored private var isFlushing = false
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let send: @MainActor (Draft) async throws -> Void
     @ObservationIgnored private let onFailure: @MainActor (Draft, Error) -> Void
@@ -47,14 +53,23 @@ public final class PendingSends {
         return items.remove(at: index).draft
     }
 
-    /// Sends everything still waiting, now (on quit).
-    public func flush() async {
+    /// Sends everything still waiting, now, and waits for sends already running (on quit).
+    /// Returns the drafts that failed to send; they are not passed to `onFailure`.
+    public func flush() async -> [Draft] {
+        isFlushing = true
+        defer { isFlushing = false }
         for item in items {
             timers.removeValue(forKey: item.id)?.cancel()
         }
-        for id in items.map(\.id) {
-            await deliver(id)
+        var failed: [Draft] = []
+        while let item = items.first {
+            items.removeFirst()
+            do { try await send(item.draft) } catch { failed.append(item.draft) }
         }
+        for task in inFlight.values { await task.value }
+        failed += flushFailures
+        flushFailures = []
+        return failed
     }
 
     /// Waits for running timers (tests).
@@ -62,14 +77,16 @@ public final class PendingSends {
         for task in timers.values { await task.value }
     }
 
+    /// Runs inside the draft's timer task once its delay is over.
     private func deliver(_ id: UUID) async {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let draft = items.remove(at: index).draft
-        timers.removeValue(forKey: id)
+        inFlight[id] = timers.removeValue(forKey: id)
+        defer { inFlight[id] = nil }
         do {
             try await send(draft)
         } catch {
-            onFailure(draft, error)
+            if isFlushing { flushFailures.append(draft) } else { onFailure(draft, error) }
         }
     }
 }

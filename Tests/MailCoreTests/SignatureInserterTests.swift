@@ -40,4 +40,10 @@ import Testing
         #expect(SignatureInserter.replace(short, with: short, in: body, insertionPoint: nil) == body)
         #expect(SignatureInserter.replace(nil, with: nil, in: body, insertionPoint: nil) == body)
     }
+
+    @Test func signatureFollowedByTypedTextCountsAsEdited() {
+        let body = "Hei!\n\n-- \n-Sami"
+        let out = SignatureInserter.replace(short, with: long, in: body, insertionPoint: nil)
+        #expect(out == "Hei!\n\n-- \n-Sami\n\n-- \nSami Kiias\nMak8r Oy")
+    }
 }

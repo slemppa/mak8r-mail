@@ -44,10 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let pending = model?.pendingSends, !pending.items.isEmpty else { return .terminateNow }
+        guard let model, let pending = model.pendingSends, !pending.items.isEmpty || pending.isSending else { return .terminateNow }
         Task {
-            await pending.flush()
-            sender.reply(toApplicationShouldTerminate: true)
+            let failed = await pending.flush()
+            // Stay open so the user sees what did not go out.
+            for draft in failed { model.reopenFailed(draft, error: GmailError.http(0, "quit")) }
+            sender.reply(toApplicationShouldTerminate: failed.isEmpty)
         }
         return .terminateLater
     }
