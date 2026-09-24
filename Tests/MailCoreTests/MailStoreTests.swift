@@ -449,4 +449,54 @@ import Testing
         #expect(store.openThread?.id == "b")
         #expect(store.isPeekOpen)
     }
+
+    @Test func markReadNeverLeavesUnread() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        store.markReadPolicy = .never
+        await store.select(threadID: "u")
+        #expect(store.threads[0].isUnread)
+        #expect(api.mutatingCalls.isEmpty)
+    }
+
+    @Test func markReadAfterDelayOnlyIfStillOpen() async {
+        api.addThread("u", labels: [GmailLabel.inbox, GmailLabel.unread])
+        api.addThread("v", labels: [GmailLabel.inbox, GmailLabel.unread])
+        let store = await makeStore(threads: [])
+        store.markReadPolicy = .afterDelay
+        store.markReadDelay = .milliseconds(20)
+        await store.select(threadID: "u")
+        #expect(api.mutatingCalls.isEmpty)
+        let first = store.pendingRead
+        await store.select(threadID: "v")
+        await first?.value
+        #expect(api.mutatingCalls.isEmpty)
+        await store.pendingRead?.value
+        #expect(api.mutatingCalls == ["modify v + -UNREAD"])
+    }
+
+    @Test func afterArchivePrevious() async {
+        let store = await makeStore()
+        store.afterArchive = .previous
+        await store.select(threadID: "b")
+        await store.archive()
+        #expect(store.selectedThreadID == "a")
+    }
+
+    @Test func afterArchivePreviousAtTopTakesFirst() async {
+        let store = await makeStore()
+        store.afterArchive = .previous
+        await store.select(threadID: "a")
+        await store.archive()
+        #expect(store.selectedThreadID == "b")
+    }
+
+    @Test func afterArchiveListClearsSelection() async {
+        let store = await makeStore()
+        store.afterArchive = .list
+        await store.select(threadID: "b")
+        await store.trash()
+        #expect(store.selectedThreadID == nil)
+        #expect(store.isPeekOpen == false)
+    }
 }
