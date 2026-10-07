@@ -46,10 +46,12 @@ public final class InboxMonitor {
     @ObservationIgnored private let api: GmailAPI
     @ObservationIgnored private var detector = NewMailDetector()
     @ObservationIgnored private let limit: Int
+    @ObservationIgnored private let summaries: SummaryCache
 
-    public init(api: GmailAPI, limit: Int = 20) {
+    public init(api: GmailAPI, limit: Int = 20, summaries: SummaryCache = SummaryCache()) {
         self.api = api
         self.limit = limit
+        self.summaries = summaries
     }
 
     @ObservationIgnored private var recountTask: Task<Void, Never>?
@@ -84,10 +86,7 @@ public final class InboxMonitor {
     private func fetch(me: String?) async -> [ThreadSummary]? {
         do {
             let page = try await api.listThreads(query: "in:inbox is:unread", pageToken: nil, maxResults: limit)
-            var summaries: [ThreadSummary] = []
-            for id in page.ids {
-                summaries.append(try await api.threadSummary(id: id, me: me))
-            }
+            let summaries = try await self.summaries.summaries(for: page, me: me, api: api)
             let count = (try? await api.inboxUnreadCount()) ?? summaries.count
             unread = summaries
             unreadCount = count

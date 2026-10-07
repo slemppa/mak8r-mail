@@ -336,6 +336,29 @@ import Testing
         #expect(ids(store) == ["n", "a", "b", "c"])
     }
 
+    @Test func refreshFetchesOnlyChangedThreads() async throws {
+        let store = await makeStore()
+        let before = api.calls.filter { $0.hasPrefix("summary") }.count
+        await store.refresh()
+        #expect(api.calls.filter { $0.hasPrefix("summary") }.count == before)
+        try await api.modify(threadID: "b", add: [GmailLabel.starred], remove: [])
+        await store.refresh()
+        #expect(api.calls.filter { $0.hasPrefix("summary") }.dropFirst(before) == ["summary b"])
+        #expect(store.threads.first { $0.id == "b" }?.isStarred == true)
+    }
+
+    @Test func supersededLoadStopsFetchingSummaries() async {
+        let store = await makeStore(threads: [])
+        let folder = MailView.folders[0]
+        for i in 0..<40 { api.addThread("t\(i)", in: [folder.query]) }
+        api.update { $0.summaryDelay = .milliseconds(30) }
+        let first = Task { await store.selectView(folder.id) }
+        try? await Task.sleep(for: .milliseconds(10))
+        await store.selectView(store.views[0].id)
+        await first.value
+        #expect(api.calls.filter { $0.hasPrefix("summary t") }.count < 40)
+    }
+
     @Test func archiveDuringRefreshIsNotUndoneByStaleResult() async throws {
         let store = await makeStore()
         await store.select(threadID: "a")

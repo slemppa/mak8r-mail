@@ -94,4 +94,12 @@ import Testing
         #expect(await monitor.check().isEmpty)
         #expect(monitor.unreadCount == 1)
     }
+
+    @Test func unchangedUnreadIsNotRefetched() async {
+        api.addThread("a", labels: [GmailLabel.inbox, GmailLabel.unread], in: ["in:inbox is:unread"])
+        let monitor = InboxMonitor(api: api)
+        _ = await monitor.check()
+        _ = await monitor.check()
+        #expect(api.calls.filter { $0.hasPrefix("summary") } == ["summary a"])
+    }
 }

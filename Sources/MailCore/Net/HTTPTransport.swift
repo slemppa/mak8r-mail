@@ -43,4 +43,10 @@ public struct RetryPolicy: Sendable {
         delays: [.milliseconds(500), .seconds(1), .seconds(2)],
         sleep: { try await Task.sleep(for: $0 + .milliseconds(Int.random(in: 0...250))) }
     )
+
+    /// For sending: Gmail's quota is per minute, so a rate-limited send waits long enough for it to refill.
+    public static let send = RetryPolicy(
+        delays: [.seconds(5), .seconds(15), .seconds(30), .seconds(60)],
+        sleep: { try await Task.sleep(for: $0 + .milliseconds(Int.random(in: 0...1000))) }
+    )
 }

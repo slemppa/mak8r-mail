@@ -16,8 +16,9 @@ public final class AccountSession: Identifiable {
         self.email = email.lowercased()
         self.auth = auth
         self.api = api
-        self.store = MailStore(api: api, viewsStore: viewsStore)
-        self.monitor = InboxMonitor(api: api)
+        let summaries = SummaryCache()
+        self.store = MailStore(api: api, viewsStore: viewsStore, summaries: summaries)
+        self.monitor = InboxMonitor(api: api, summaries: summaries)
         self.composer = ComposeController(api: api, drafts: drafts)
     }
 

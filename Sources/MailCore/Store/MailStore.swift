@@ -24,6 +24,7 @@ public final class MailStore {
     @ObservationIgnored private let api: GmailAPI
     @ObservationIgnored private let viewsStore: ViewsConfigStore
     @ObservationIgnored private let pageSize: Int
+    @ObservationIgnored private let summaries: SummaryCache
     @ObservationIgnored private var cache: [String: MailThread] = [:]
     @ObservationIgnored private var nextPageToken: String?
     @ObservationIgnored private var listGeneration = 0
@@ -60,10 +61,11 @@ public final class MailStore {
     @ObservationIgnored public var onUnreadChanged: ((_ threadID: String, _ unread: Bool) -> Void)?
     @ObservationIgnored private var countsTask: Task<Void, Never>?
 
-    public init(api: GmailAPI, viewsStore: ViewsConfigStore, pageSize: Int = 50) {
+    public init(api: GmailAPI, viewsStore: ViewsConfigStore, pageSize: Int = 50, summaries: SummaryCache = SummaryCache()) {
         self.api = api
         self.viewsStore = viewsStore
         self.pageSize = pageSize
+        self.summaries = summaries
         self.views = viewsStore.load()
         self.activeViewID = views.first?.id
         self.draftFilters = views.first?.filters ?? []
@@ -246,7 +248,7 @@ public final class MailStore {
         defer { if generation == listGeneration { isLoading = false } }
         do {
             let page = try await api.listThreads(query: query, pageToken: token, maxResults: pageSize)
-            let summaries = try await fetchSummaries(page.ids)
+            let summaries = try await fetchSummaries(page, generation: generation)
             guard generation == listGeneration else { return }
             let existing = Set(threads.map(\.id))
             threads += summaries.filter { !existing.contains($0.id) }
@@ -274,7 +276,7 @@ public final class MailStore {
         defer { if generation == listGeneration { changesDuringRefresh = nil } }
         do {
             let page = try await api.listThreads(query: query, pageToken: nil, maxResults: pageSize)
-            let fresh = try await fetchSummaries(page.ids)
+            let fresh = try await fetchSummaries(page, generation: generation)
             guard generation == listGeneration else { return }
             succeeded()
 
@@ -337,7 +339,7 @@ public final class MailStore {
         defer { if generation == listGeneration { isLoading = false } }
         do {
             let page = try await api.listThreads(query: query, pageToken: nil, maxResults: pageSize)
-            let summaries = try await fetchSummaries(page.ids)
+            let summaries = try await fetchSummaries(page, generation: generation)
             guard generation == listGeneration else { return }
             threads = summaries
             nextPageToken = page.nextPageToken
@@ -348,23 +350,10 @@ public final class MailStore {
         }
     }
 
-    private func fetchSummaries(_ ids: [String]) async throws -> [ThreadSummary] {
-        let api = self.api
-        let me = self.me
-        return try await withThrowingTaskGroup(of: (Int, ThreadSummary).self) { group in
-            var results = [ThreadSummary?](repeating: nil, count: ids.count)
-            var next = 0
-            func enqueue() {
-                let i = next
-                next += 1
-                group.addTask { (i, try await api.threadSummary(id: ids[i], me: me)) }
-            }
-            for _ in 0..<min(10, ids.count) { enqueue() }
-            while let (i, summary) = try await group.next() {
-                results[i] = summary
-                if next < ids.count { enqueue() }
-            }
-            return results.compactMap { $0 }
+    /// Unchanged threads come from the cache; a newer load stops this one from fetching more.
+    private func fetchSummaries(_ page: ThreadPage, generation: Int) async throws -> [ThreadSummary] {
+        try await summaries.summaries(for: page, me: me, api: api) { [weak self] in
+            self?.listGeneration == generation
         }
     }
 

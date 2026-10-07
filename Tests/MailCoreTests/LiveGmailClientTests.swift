@@ -20,7 +20,8 @@ final class FakeTokens: AccessTokenProvider {
     func client(_ transport: StubTransport) -> LiveGmailClient {
         let sleeps = self.sleeps
         return LiveGmailClient(auth: tokens, transport: transport,
-                               retry: RetryPolicy(delays: [.milliseconds(500), .seconds(1), .seconds(2)], sleep: { _ in sleeps.increment() }))
+                               retry: RetryPolicy(delays: [.milliseconds(500), .seconds(1), .seconds(2)], sleep: { _ in sleeps.increment() }),
+                               sendRetry: RetryPolicy(delays: [.seconds(5), .seconds(15), .seconds(30), .seconds(60)], sleep: { _ in sleeps.increment() }))
     }
 
     func query(_ r: URLRequest) -> [String: [String]] {
@@ -191,6 +192,60 @@ final class FakeTokens: AccessTokenProvider {
         #expect(transport.requests.count == 2)
     }
 
+    /// Gmail reports an exhausted per-user quota as 403, not 429; the iPhone and Mac apps share it.
+    @Test func sendIsRetriedOnQuota403() async throws {
+        let calls = Counter()
+        let quota = json(["error": ["code": 403, "errors": [["domain": "usageLimits", "reason": "rateLimitExceeded"]]]])
+        let transport = StubTransport { _ in
+            calls.increment()
+            return calls.count == 1 ? (403, quota) : (200, json(["id": "x"]))
+        }
+        try await client(transport).send(raw: Data("x".utf8), threadID: nil)
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test func userRateLimit403IsRetried() async throws {
+        let calls = Counter()
+        let quota = json(["error": ["code": 403, "errors": [["domain": "usageLimits", "reason": "userRateLimitExceeded"]]]])
+        let transport = StubTransport { _ in
+            calls.increment()
+            return calls.count == 1 ? (403, quota) : (200, json(["emailAddress": "me@x.fi"]))
+        }
+        #expect(try await client(transport).profileEmail() == "me@x.fi")
+        #expect(sleeps.count == 1)
+    }
+
+    @Test func permission403IsNotRetried() async {
+        let denied = json(["error": ["code": 403, "errors": [["domain": "global", "reason": "insufficientPermissions"]]]])
+        let transport = StubTransport { _ in (403, denied) }
+        await #expect(throws: GmailError.self) { try await client(transport).profileEmail() }
+        #expect(transport.requests.count == 1)
+    }
+
+    @Test func sendWaitsOutAPerMinuteQuota() async throws {
+        let calls = Counter()
+        let quota = json(["error": ["code": 403, "errors": [["reason": "rateLimitExceeded"]]]])
+        let transport = StubTransport { _ in
+            calls.increment()
+            return calls.count <= 4 ? (403, quota) : (200, json(["id": "x"]))
+        }
+        try await client(transport).send(raw: Data("x".utf8), threadID: nil)
+        #expect(transport.requests.count == 5)
+        #expect(sleeps.count == 4)
+    }
+
+    @Test func exhaustedRateLimitIsReportedAsSuch() async {
+        let transport = StubTransport { _ in (429, Data()) }
+        await #expect(throws: GmailError.rateLimited) { try await client(transport).profileEmail() }
+        #expect(transport.requests.count == 4)
+    }
+
+    @Test func listThreadsCarriesHistoryIDs() async throws {
+        let transport = StubTransport { _ in (200, json(["threads": [["id": "a", "historyId": "11"], ["id": "b", "historyId": "12"]]])) }
+        let page = try await client(transport).listThreads(query: "in:inbox", pageToken: nil, maxResults: 50)
+        #expect(page.versions == ["a": "11", "b": "12"])
+    }
+
     @Test func sendAsSignatures() async throws {
         let transport = StubTransport { _ in (200, json(["sendAs": [
             ["sendAsEmail": "sami@mak8r.fi", "signature": "<b>S</b>"],
@@ -199,5 +254,25 @@ final class FakeTokens: AccessTokenProvider {
         let list = try await client(transport).sendAsSignatures()
         #expect(list == [SendAsSignature(email: "sami@mak8r.fi", html: "<b>S</b>"), SendAsSignature(email: "alias@mak8r.fi", html: "")])
         #expect(transport.requests[0].url?.path == "/gmail/v1/users/me/settings/sendAs")
+    }
+}
+
+@Suite struct QuotaMeterTests {
+    @Test func costsFollowGmailUnits() {
+        #expect(QuotaMeter.cost(method: "GET", path: "/gmail/v1/users/me/threads/abc") == ("threads.get", 10))
+        #expect(QuotaMeter.cost(method: "GET", path: "/gmail/v1/users/me/threads") == ("threads.list", 10))
+        #expect(QuotaMeter.cost(method: "POST", path: "/upload/gmail/v1/users/me/messages/send") == ("messages.send", 100))
+        #expect(QuotaMeter.cost(method: "GET", path: "/gmail/v1/users/me/labels/INBOX") == ("labels.get", 1))
+    }
+
+    @Test func reportsOncePerMinute() {
+        let meter = QuotaMeter()
+        let t0 = Date(timeIntervalSince1970: 0)
+        #expect(meter.record("threads.get", units: 10, at: t0) == nil)
+        #expect(meter.record("threads.get", units: 10, at: t0.addingTimeInterval(30)) == nil)
+        #expect(meter.record("threads.list", units: 10, at: t0.addingTimeInterval(40)) == nil)
+        let line = meter.record("threads.get", units: 10, at: t0.addingTimeInterval(61))
+        #expect(line == "30 units/min: threads.get 2×, threads.list 1×")
+        #expect(meter.record("threads.get", units: 10, at: t0.addingTimeInterval(90)) == nil)
     }
 }

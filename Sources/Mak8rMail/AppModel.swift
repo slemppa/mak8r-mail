@@ -474,6 +474,7 @@ final class AppModel {
         case ComposeError.invalidAddress(let address): "Virheellinen osoite: \(address)"
         case ComposeError.tooLarge: "Viesti on liian suuri (yli 35 Mt)."
         case GmailError.offline: "Ei yhteyttä. Viesti on tallessa luonnoksena."
+        case GmailError.rateLimited: "Gmailin käyttöraja täyttyi hetkeksi. Viesti on tallessa luonnoksena – yritä minuutin päästä uudelleen."
         default: "Lähetys epäonnistui. Viesti on tallessa luonnoksena."
         }
     }

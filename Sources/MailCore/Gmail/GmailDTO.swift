@@ -40,7 +40,7 @@ public struct GmailBodyDTO: Codable, Sendable {
 }
 
 struct ThreadListDTO: Codable, Sendable {
-    struct Ref: Codable, Sendable { var id: String }
+    struct Ref: Codable, Sendable { var id: String; var historyId: String? }
     var threads: [Ref]?
     var nextPageToken: String?
     var resultSizeEstimate: Int?

@@ -4,11 +4,14 @@ public struct ThreadPage: Sendable, Equatable {
     public var ids: [String]
     public var nextPageToken: String?
     public var estimate: Int
+    /// Gmail's historyId per thread; it changes whenever the thread does, so unchanged summaries can be reused.
+    public var versions: [String: String]
 
-    public init(ids: [String], nextPageToken: String?, estimate: Int) {
+    public init(ids: [String], nextPageToken: String?, estimate: Int, versions: [String: String] = [:]) {
         self.ids = ids
         self.nextPageToken = nextPageToken
         self.estimate = estimate
+        self.versions = versions
     }
 }
 
@@ -26,6 +29,8 @@ public enum GmailError: Error, Equatable, Sendable {
     case http(Int, String)
     case offline
     case decoding
+    /// Gmail's per-user quota stayed exhausted through every retry.
+    case rateLimited
 }
 
 public protocol GmailAPI: Sendable {

@@ -10,11 +10,15 @@ public struct LiveGmailClient: GmailAPI {
     let auth: AccessTokenProvider
     let transport: HTTPTransport
     let retry: RetryPolicy
+    let sendRetry: RetryPolicy
+    let meter = QuotaMeter()
 
-    public init(auth: AccessTokenProvider, transport: HTTPTransport = URLSessionTransport(), retry: RetryPolicy = .standard) {
+    public init(auth: AccessTokenProvider, transport: HTTPTransport = URLSessionTransport(),
+                retry: RetryPolicy = .standard, sendRetry: RetryPolicy = .send) {
         self.auth = auth
         self.transport = transport
         self.retry = retry
+        self.sendRetry = sendRetry
     }
 
     public func profileEmail() async throws -> String {
@@ -25,7 +29,9 @@ public struct LiveGmailClient: GmailAPI {
         var items = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "maxResults", value: String(maxResults))]
         if let pageToken { items.append(URLQueryItem(name: "pageToken", value: pageToken)) }
         let dto = try await get(ThreadListDTO.self, "threads", items)
-        return ThreadPage(ids: dto.threads?.map(\.id) ?? [], nextPageToken: dto.nextPageToken, estimate: dto.resultSizeEstimate ?? 0)
+        var versions: [String: String] = [:]
+        for ref in dto.threads ?? [] { versions[ref.id] = ref.historyId }
+        return ThreadPage(ids: dto.threads?.map(\.id) ?? [], nextPageToken: dto.nextPageToken, estimate: dto.resultSizeEstimate ?? 0, versions: versions)
     }
 
     public func threadSummary(id: String, me: String?) async throws -> ThreadSummary {
@@ -65,7 +71,7 @@ public struct LiveGmailClient: GmailAPI {
         r.httpBody = body
         r.timeoutInterval = 300
         // Gmail may have accepted the message before a 5xx; retrying could send it twice.
-        _ = try await perform(r, retryServerErrors: false)
+        _ = try await perform(r, retry: sendRetry, retryServerErrors: false)
     }
 
     public func attachmentData(messageID: String, attachmentID: String) async throws -> Data {
@@ -110,7 +116,9 @@ public struct LiveGmailClient: GmailAPI {
         }
     }
 
-    private func perform(_ base: URLRequest, retryServerErrors: Bool = true) async throws -> Data {
+    private func perform(_ base: URLRequest, retry: RetryPolicy? = nil, retryServerErrors: Bool = true) async throws -> Data {
+        let retry = retry ?? self.retry
+        let method = base.httpMethod ?? "GET", path = base.url?.path() ?? ""
         var refreshed = false
         var attempt = 0
         var token = try await offlineMapped { try await auth.accessToken() }
@@ -126,6 +134,10 @@ public struct LiveGmailClient: GmailAPI {
                 throw GmailError.offline
             }
             let status = response.statusCode
+            let (kind, units) = QuotaMeter.cost(method: method, path: path)
+            if let usage = meter.record(kind, units: units) {
+                log.notice("\(usage, privacy: .public)")
+            }
             if (200..<300).contains(status) { return data }
             log.error("HTTP \(status, privacy: .public) \(base.url?.path() ?? "", privacy: .public) attempt \(attempt, privacy: .public): \(String(decoding: data.prefix(300), as: UTF8.self), privacy: .public)")
             if status == 401, !refreshed {
@@ -133,13 +145,29 @@ public struct LiveGmailClient: GmailAPI {
                 token = try await offlineMapped { try await auth.refreshAfterUnauthorized() }
                 continue
             }
-            if status == 429 || (status >= 500 && retryServerErrors), attempt < retry.delays.count {
+            let rateLimited = Self.isRateLimited(status, data)
+            if rateLimited || (status >= 500 && retryServerErrors), attempt < retry.delays.count {
                 try await retry.sleep(retry.delays[attempt])
                 attempt += 1
                 continue
             }
+            if rateLimited { throw GmailError.rateLimited }
             throw GmailError.http(status, String(decoding: data.prefix(2000), as: UTF8.self))
         }
+    }
+
+    /// Gmail reports an exhausted quota as 429 or as 403 with a rate-limit reason; other 403s are final.
+    /// Gmail rejected the request, so retrying a send cannot deliver it twice.
+    private static func isRateLimited(_ status: Int, _ data: Data) -> Bool {
+        if status == 429 { return true }
+        guard status == 403, let dto = try? JSONDecoder().decode(ErrorDTO.self, from: data) else { return false }
+        return dto.error.errors?.contains { ["rateLimitExceeded", "userRateLimitExceeded"].contains($0.reason) } ?? false
+    }
+
+    private struct ErrorDTO: Decodable {
+        struct Body: Decodable { let errors: [Item]? }
+        struct Item: Decodable { let reason: String? }
+        let error: Body
     }
 
     private func offlineMapped<T>(_ body: () async throws -> T) async throws -> T {

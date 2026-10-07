@@ -63,7 +63,16 @@ final class FakeGmail: GmailAPI {
         let offset = pageToken.flatMap(Int.init) ?? 0
         let slice = Array(all.dropFirst(offset).prefix(maxResults))
         let next = offset + slice.count < all.count ? String(offset + slice.count) : nil
-        return ThreadPage(ids: slice, nextPageToken: next, estimate: all.count)
+        let threads = state.withLock { $0.threads }
+        var versions: [String: String] = [:]
+        for id in slice { if let t = threads[id] { versions[id] = Self.version(t) } }
+        return ThreadPage(ids: slice, nextPageToken: next, estimate: all.count, versions: versions)
+    }
+
+    /// Stands in for Gmail's historyId: changes whenever anything a summary shows changes.
+    static func version(_ t: MailThread) -> String {
+        let labels = t.labelIDs.sorted().joined(separator: ",")
+        return "\(t.messages.count)|\(t.messages.last?.id ?? "")|\(t.subject)|\(labels)"
     }
 
     func threadSummary(id: String, me: String?) async throws -> ThreadSummary {
