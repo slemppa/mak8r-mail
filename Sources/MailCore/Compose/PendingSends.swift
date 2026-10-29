@@ -15,6 +15,8 @@ public final class PendingSends {
     public private(set) var items: [Item] = []
     /// A message whose delay is over and whose send is still running.
     public var isSending: Bool { !inFlight.isEmpty }
+    /// Drafts whose send is running; their files must stay until Gmail accepts them.
+    public var sendingIDs: Set<UUID> { Set(inFlight.keys) }
 
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     private var inFlight: [UUID: Task<Void, Never>] = [:]

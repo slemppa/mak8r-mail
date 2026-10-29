@@ -57,14 +57,16 @@ struct ThreadListView: View {
     }
 
     /// ⌘-click toggles, ⇧-click extends the multi-selection, a plain click opens the thread.
+    /// While threads are checked a plain click toggles too, so a stray click cannot drop the selection.
     private func tap(_ id: String) {
         let flags = NSEvent.modifierFlags
         if flags.contains(.command) {
-            store.toggleChecked(id)
+            store.extendChecked(id)
         } else if flags.contains(.shift) {
             store.checkRange(to: id)
+        } else if !store.checkedIDs.isEmpty {
+            store.toggleChecked(id)
         } else {
-            store.clearChecked()
             Task { await store.select(threadID: id) }
         }
     }
@@ -162,7 +164,8 @@ struct ThreadRow: View {
         .frame(height: 32)
         .contentShape(Rectangle())
         .background(
-            checked ? Theme.checked : selected ? Theme.selected : hovering ? Theme.hover : .clear,
+            // While selecting, the keyboard cursor stays faint so it is not mistaken for a checked row.
+            checked ? Theme.checked : selected ? (selecting ? Theme.hover : Theme.selected) : hovering ? Theme.hover : .clear,
             in: RoundedRectangle(cornerRadius: Theme.radius)
         )
         .onHover { hovering = $0 }

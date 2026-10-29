@@ -9,6 +9,10 @@ public final class ComposeDock {
 
     public private(set) var current: ComposeSession?
     public var mode: Mode = .card
+    /// Messages waiting for the open one to close (failed sends), oldest first.
+    public private(set) var queued: [ComposeSession] = []
+    /// A send failed after its message was closed or replaced; the view that sent it is gone.
+    @ObservationIgnored public var onDetachedFailure: ((ComposeSession, Error) -> Void)?
 
     public init() {}
 
@@ -19,19 +23,47 @@ public final class ComposeDock {
         mode = .card
     }
 
+    /// Shows `session` now if nothing is open, otherwise once the open message closes,
+    /// so it never replaces what the user is writing. Returns whether it is showing.
+    @discardableResult
+    public func presentWhenFree(_ session: ComposeSession) -> Bool {
+        guard current != nil else {
+            current = session
+            mode = .card
+            return true
+        }
+        if current !== session, !queued.contains(where: { $0 === session }) { queued.append(session) }
+        return false
+    }
+
     public func dismiss() {
         current?.close()
-        current = nil
+        showNext()
     }
 
     public func discard() {
         current?.discard()
-        current = nil
+        showNext()
     }
 
+    /// Sends the open message. If it fails after the message was closed or replaced, the error
+    /// goes to `onDetachedFailure` instead of being thrown to a view that no longer shows it.
     public func send() async throws {
         guard let session = current else { return }
-        try await session.send()
-        if current === session { current = nil }
+        do {
+            try await session.send()
+        } catch {
+            guard current === session else {
+                onDetachedFailure?(session, error)
+                return
+            }
+            throw error
+        }
+        if current === session { showNext() }
+    }
+
+    private func showNext() {
+        current = queued.isEmpty ? nil : queued.removeFirst()
+        mode = .card
     }
 }

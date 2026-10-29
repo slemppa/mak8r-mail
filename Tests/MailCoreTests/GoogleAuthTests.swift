@@ -81,6 +81,19 @@ import Testing
         #expect(store.load()?.refreshToken == "refresh-1")
     }
 
+    @Test func refreshSendsClientSecretOnlyOnce() async throws {
+        func bodyNames(_ config: OAuthConfig) async throws -> [String] {
+            let transport = StubTransport { _ in (200, json(["access_token": "new-access", "expires_in": 3600])) }
+            let now = self.now
+            let auth = GoogleAuth(config: config, store: MemoryTokenStore(tokens(expiresIn: -1)), transport: transport, now: { now })
+            _ = try await auth.accessToken()
+            let body = String(decoding: transport.requests[0].httpBody ?? Data(), as: UTF8.self)
+            return body.split(separator: "&").map { String($0.split(separator: "=", omittingEmptySubsequences: false)[0]) }
+        }
+        #expect(try await bodyNames(config).filter { $0 == "client_secret" }.count == 1)
+        #expect(try await bodyNames(OAuthConfig(clientID: "cid")).contains("client_secret") == false)
+    }
+
     @Test func invalidGrantClearsStore() async {
         let store = MemoryTokenStore(tokens(expiresIn: -10))
         let transport = StubTransport { _ in (400, json(["error": "invalid_grant", "error_description": "Token has been expired or revoked."])) }

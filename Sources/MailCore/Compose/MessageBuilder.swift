@@ -45,7 +45,7 @@ public enum MessageBuilder {
 
     public static func build(_ m: OutgoingMessage, boundary: String = "mak8r-\(UUID().uuidString)") -> Data {
         var headers: [String] = []
-        func add(_ name: String, _ value: String) { headers.append("\(name): \(clean(value))") }
+        func add(_ name: String, _ value: String) { headers.append(fold("\(name): \(clean(value))")) }
         add("From", m.from.rfc5322)
         if !m.to.isEmpty { add("To", list(m.to)) }
         if !m.cc.isEmpty { add("Cc", list(m.cc)) }
@@ -74,8 +74,8 @@ public enum MessageBuilder {
             for a in m.attachments {
                 let name = EncodedWords.encode(clean(a.filename)).replacingOccurrences(of: "\"", with: "")
                 parts.append([
-                    "Content-Type: \(clean(a.mimeType)); name=\"\(name)\"",
-                    "Content-Disposition: attachment; filename=\"\(name)\"",
+                    fold("Content-Type: \(clean(a.mimeType)); name=\"\(name)\""),
+                    fold("Content-Disposition: attachment; filename=\"\(name)\""),
                     "Content-Transfer-Encoding: base64",
                     "",
                     base64Lines(a.data),
@@ -92,6 +92,25 @@ public enum MessageBuilder {
     /// would let a sender inject headers (e.g. a hidden Bcc) into our reply.
     static func clean(_ value: String) -> String {
         String(value.unicodeScalars.map { $0.value < 0x20 || $0.value == 0x7F ? " " : Character($0) })
+    }
+
+    /// Folds a header line at its existing spaces to stay within 78 characters where it can
+    /// (RFC 5322 §2.2.3). Only a CRLF is inserted before a space, so the value is unchanged once unfolded.
+    static func fold(_ line: String, limit: Int = 78) -> String {
+        var lines: [String] = []
+        var current = ""
+        for (i, token) in line.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+            if i == 0 {
+                current = String(token)
+            } else if current.utf8.count + 1 + token.utf8.count <= limit || current.allSatisfy({ $0 == " " }) {
+                current += " " + token
+            } else {
+                lines.append(current)
+                current = " " + token
+            }
+        }
+        lines.append(current)
+        return lines.joined(separator: "\r\n")
     }
 
     private static func list(_ addresses: [MailAddress]) -> String {

@@ -21,6 +21,19 @@ public final class MailStore {
         case bulk([UndoAction])
     }
 
+    private struct UndoEntry {
+        let id: Int
+        let action: UndoAction
+        /// The removal's Gmail call while it may still be running; undo waits for it.
+        var operation: Task<Void, Error>?
+    }
+
+    /// The parts of a bulk undo that failed; they go back on the stack.
+    private struct PartialUndo: Error {
+        let remaining: [UndoAction]
+        let error: Error
+    }
+
     @ObservationIgnored private let api: GmailAPI
     @ObservationIgnored private let viewsStore: ViewsConfigStore
     @ObservationIgnored private let pageSize: Int
@@ -31,7 +44,15 @@ public final class MailStore {
     @ObservationIgnored private var openGeneration = 0
     /// Local edits made while a refresh is in flight; replayed onto its (older) result.
     @ObservationIgnored private var changesDuringRefresh: [LocalChange]?
-    private var undoStack: [UndoAction] = []
+    /// Threads just taken out of a list: Gmail search keeps returning them for a few seconds.
+    @ObservationIgnored private var recentlyRemoved: [String: (query: String, until: ContinuousClock.Instant)] = [:]
+    @ObservationIgnored var removalGrace: Duration = .seconds(10)
+    /// Changes when the list shows another view or search; a refresh does not change it.
+    @ObservationIgnored private var listEpoch = 0
+    /// Owner of the spinner: the newest load clears it, whatever refreshes ran meanwhile.
+    @ObservationIgnored private var loadToken = 0
+    private var undoStack: [UndoEntry] = []
+    @ObservationIgnored private var nextUndoID = 0
 
     public private(set) var me: String?
     public private(set) var views: [MailView]
@@ -42,6 +63,11 @@ public final class MailStore {
     public private(set) var canLoadMore = false
     public private(set) var selectedThreadID: String?
     public private(set) var openThread: MailThread?
+    /// Messages of the open thread that were unread when it was opened; the reading pane keeps
+    /// them expanded after they are marked read.
+    public private(set) var openUnreadIDs: Set<String> = []
+    /// The selected thread is being fetched (not set when opening it failed).
+    public private(set) var isOpeningThread = false
     /// Whether the side peek shows the selected thread. With it closed, j/k only move the highlight.
     public private(set) var isPeekOpen = false
     /// Multi-selected threads; when non-empty, actions apply to all of them.
@@ -244,14 +270,16 @@ public final class MailStore {
     public func loadMore() async {
         guard let token = nextPageToken, let query = activeQuery, !isLoading else { return }
         let generation = listGeneration
-        isLoading = true
-        defer { if generation == listGeneration { isLoading = false } }
+        let done = beginLoading()
+        defer { done() }
         do {
             let page = try await api.listThreads(query: query, pageToken: token, maxResults: pageSize)
             let summaries = try await fetchSummaries(page, generation: generation)
             guard generation == listGeneration else { return }
             let existing = Set(threads.map(\.id))
-            threads += summaries.filter { !existing.contains($0.id) }
+            let added = withoutRecentlyRemoved(summaries.filter { !existing.contains($0.id) }, query: query)
+            dropStaleCache(added)
+            threads += added
             nextPageToken = page.nextPageToken
             canLoadMore = page.nextPageToken != nil
             succeeded()
@@ -289,7 +317,7 @@ public final class MailStore {
                     tail = threads.dropFirst(pageSize).filter { !freshIDs.contains($0.id) }
                 }
             }
-            var merged = fresh + tail
+            var merged = withoutRecentlyRemoved(fresh, query: query) + tail
             for change in changesDuringRefresh ?? [] {
                 switch change {
                 case .removed(let id):
@@ -305,11 +333,7 @@ public final class MailStore {
                     }
                 }
             }
-            for summary in merged {
-                if let cached = cache[summary.id], cached.messages.count != summary.messageCount {
-                    cache[summary.id] = nil
-                }
-            }
+            dropStaleCache(merged)
             threads = merged
             checkedIDs.formIntersection(merged.map(\.id))
             if tail.isEmpty {
@@ -331,16 +355,20 @@ public final class MailStore {
     private func reloadList() async {
         guard let query = activeQuery else { return }
         listGeneration += 1
+        listEpoch += 1
         let generation = listGeneration
         threads = []
         clearChecked()
+        // Undo would put rows back into the wrong list.
+        undoStack = []
         await select(threadID: nil)
-        isLoading = true
-        defer { if generation == listGeneration { isLoading = false } }
+        let done = beginLoading()
+        defer { done() }
         do {
             let page = try await api.listThreads(query: query, pageToken: nil, maxResults: pageSize)
-            let summaries = try await fetchSummaries(page, generation: generation)
+            let summaries = withoutRecentlyRemoved(try await fetchSummaries(page, generation: generation), query: query)
             guard generation == listGeneration else { return }
+            dropStaleCache(summaries)
             threads = summaries
             nextPageToken = page.nextPageToken
             canLoadMore = page.nextPageToken != nil
@@ -348,6 +376,32 @@ public final class MailStore {
         } catch {
             handle(error, toast: "Viestien lataus epäonnistui")
         }
+    }
+
+    /// Returns the call that ends this load; a later load takes the spinner over.
+    private func beginLoading() -> () -> Void {
+        loadToken += 1
+        let token = loadToken
+        isLoading = true
+        return { [weak self] in
+            guard let self, token == self.loadToken else { return }
+            self.isLoading = false
+        }
+    }
+
+    /// An open thread cached before it got new messages would show without them.
+    private func dropStaleCache(_ summaries: [ThreadSummary]) {
+        for summary in summaries {
+            if let cached = cache[summary.id], cached.messages.count != summary.messageCount {
+                cache[summary.id] = nil
+            }
+        }
+    }
+
+    private func withoutRecentlyRemoved(_ list: [ThreadSummary], query: String) -> [ThreadSummary] {
+        let now = ContinuousClock.now
+        recentlyRemoved = recentlyRemoved.filter { $0.value.until > now }
+        return list.filter { recentlyRemoved[$0.id]?.query != query }
     }
 
     /// Unchanged threads come from the cache; a newer load stops this one from fetching more.
@@ -399,39 +453,86 @@ public final class MailStore {
         pendingRead = nil
         selectedThreadID = threadID
         isPeekOpen = threadID != nil
+        isOpeningThread = false
         guard let threadID else {
             openThread = nil
             return
         }
         if let cached = cache[threadID] {
-            openThread = cached
+            show(cached)
         } else {
             openThread = nil
+            isOpeningThread = true
             do {
                 let thread = try await api.thread(id: threadID)
                 guard generation == openGeneration else { return }
+                isOpeningThread = false
                 cache[threadID] = thread
-                openThread = thread
+                show(thread)
                 succeeded()
             } catch {
                 guard generation == openGeneration else { return }
+                isOpeningThread = false
                 handle(error, toast: "Viestin avaaminen epäonnistui")
                 return
             }
         }
-        guard openThread?.isUnread == true || threads.first(where: { $0.id == threadID })?.isUnread == true else { return }
-        switch markReadPolicy {
-        case .immediately:
-            await markRead(threadID)
-        case .never:
-            break
-        case .afterDelay:
-            let delay = markReadDelay
-            pendingRead = Task { [weak self] in
-                do { try await Task.sleep(for: delay) } catch { return }
-                guard let self, generation == self.openGeneration else { return }
-                await self.markRead(threadID)
+        if openThread?.isUnread == true || threads.first(where: { $0.id == threadID })?.isUnread == true {
+            switch markReadPolicy {
+            case .immediately:
+                await markRead(threadID)
+            case .never:
+                break
+            case .afterDelay:
+                let delay = markReadDelay
+                pendingRead = Task { [weak self] in
+                    do { try await Task.sleep(for: delay) } catch { return }
+                    guard let self, generation == self.openGeneration else { return }
+                    await self.markRead(threadID)
+                }
             }
+        }
+        await loadInlineImages(threadID)
+    }
+
+    /// Fetches the image parts the HTML bodies show with `cid:` URLs; the thread comes without them.
+    private func loadInlineImages(_ threadID: String) async {
+        guard let thread = cache[threadID] else { return }
+        let wanted = thread.messages.flatMap { message in
+            message.attachments.filter { a in
+                guard a.inlineData == nil, a.attachmentID != nil, a.size <= 10_000_000,
+                      let cid = a.contentID, let html = message.htmlBody else { return false }
+                return html.localizedCaseInsensitiveContains("cid:\(cid)")
+                    || html.localizedCaseInsensitiveContains("cid:\(cid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cid)")
+            }
+        }
+        guard !wanted.isEmpty else { return }
+        let api = self.api
+        let loaded = await withTaskGroup(of: (String, Data?).self) { group in
+            for a in wanted {
+                group.addTask { (a.id, try? await api.attachmentData(messageID: a.messageID, attachmentID: a.attachmentID ?? "")) }
+            }
+            var acc: [String: Data] = [:]
+            for await (id, data) in group { if let data { acc[id] = data } }
+            return acc
+        }
+        guard !loaded.isEmpty else { return }
+        // Fill in place: labels may have changed (marked read) while the images loaded.
+        func fill(_ thread: inout MailThread) {
+            for m in thread.messages.indices {
+                for i in thread.messages[m].attachments.indices {
+                    let id = thread.messages[m].attachments[i].id
+                    if let data = loaded[id] { thread.messages[m].attachments[i].inlineData = data }
+                }
+            }
+        }
+        if var cached = cache[threadID] {
+            fill(&cached)
+            cache[threadID] = cached
+        }
+        if var open = openThread, open.id == threadID {
+            fill(&open)
+            openThread = open
         }
     }
 
@@ -443,9 +544,15 @@ public final class MailStore {
         await select(threadID: threadID)
     }
 
+    private func show(_ thread: MailThread) {
+        openUnreadIDs = Set(thread.messages.filter(\.isUnread).map(\.id))
+        openThread = thread
+    }
+
     /// Moves the highlight without opening the thread or marking it read.
     public func highlight(threadID: String?) {
         openGeneration += 1
+        isOpeningThread = false
         selectedThreadID = threadID
         openThread = nil
         isPeekOpen = false
@@ -469,7 +576,10 @@ public final class MailStore {
         let generation = openGeneration
         guard let thread = try? await api.thread(id: id), generation == openGeneration, selectedThreadID == id else { return }
         cache[id] = thread
+        // New replies that arrived unread open too; earlier ones keep their state.
+        openUnreadIDs.formUnion(thread.messages.filter(\.isUnread).map(\.id))
         openThread = thread
+        await loadInlineImages(id)
     }
 
     public func selectNext() async {
@@ -502,6 +612,14 @@ public final class MailStore {
     public func cached(threadID: String) -> MailThread? { cache[threadID] }
 
     // MARK: - Multi-select
+
+    /// ⌘-click: like Finder, the highlighted (open) thread is part of the selection being extended.
+    public func extendChecked(_ id: String) {
+        if checkedIDs.isEmpty, let selected = selectedThreadID, selected != id, threads.contains(where: { $0.id == selected }) {
+            checkedIDs.insert(selected)
+        }
+        toggleChecked(id)
+    }
 
     public func toggleChecked(_ id: String) {
         if checkedIDs.contains(id) { checkedIDs.remove(id) } else { checkedIDs.insert(id) }
@@ -566,21 +684,23 @@ public final class MailStore {
     private func bulkRemove(trashing: Bool) async {
         let items = checkedInOrder
         guard !items.isEmpty else { return }
-        let removes = trashing || (activeQuery?.contains("in:inbox") ?? false)
+        let removes = trashing || listIsInbox
         clearChecked()
         if !removes {
             let ids = items.map(\.summary.id)
             for id in ids { applyLabels(id, add: [], remove: [GmailLabel.inbox]) }
             let failed = await runEach(ids) { api, id in try await api.modify(threadID: id, add: [], remove: [GmailLabel.inbox]) }
             for id in failed { applyLabels(id, add: [GmailLabel.inbox], remove: []) }
-            let done = items.filter { !failed.contains($0.summary.id) }
-            if !done.isEmpty { undoStack.append(.bulk(done.map { .archive($0.summary, index: $0.index, removed: false) })) }
+            // Threads already out of the inbox stay out on undo.
+            let done = items.filter { !failed.contains($0.summary.id) && $0.summary.labelIDs.contains(GmailLabel.inbox) }
+            if !done.isEmpty { pushUndo(.bulk(done.map { .archive($0.summary, index: $0.index, removed: false) })) }
             reportPartialFailure(failed.count, of: items.count)
             return
         }
         for item in items.reversed() { removeRow(at: item.index) }
         let firstIndex = items[0].index
         highlight(threadID: firstIndex < threads.count ? threads[firstIndex].id : threads.last?.id)
+        let epoch = listEpoch
         let failed = await runEach(items.map(\.summary.id)) { api, id in
             if trashing {
                 try await api.trash(threadID: id)
@@ -588,22 +708,28 @@ public final class MailStore {
                 try await api.modify(threadID: id, add: [], remove: [GmailLabel.inbox])
             }
         }
+        reportPartialFailure(failed.count, of: items.count)
+        // Another list is open now: its rows and undo are not this one's.
+        guard epoch == listEpoch else { return }
         for item in items where failed.contains(item.summary.id) { insertRow(item.summary, at: item.index) }
         let done = items.filter { !failed.contains($0.summary.id) }
+        for item in done { extendRemoval(item.summary.id) }
         if !done.isEmpty {
-            undoStack.append(.bulk(done.map { trashing ? .trash($0.summary, index: $0.index) : .archive($0.summary, index: $0.index, removed: true) }))
+            pushUndo(.bulk(done.map { trashing ? .trash($0.summary, index: $0.index) : .archive($0.summary, index: $0.index, removed: true) }))
         }
-        reportPartialFailure(failed.count, of: items.count)
     }
 
     private func bulkLabels(add: [String], remove: [String], undo: (String) -> UndoAction) async {
-        let ids = checkedInOrder.map(\.summary.id)
-        guard !ids.isEmpty else { return }
+        let items = checkedInOrder.map(\.summary)
+        guard !items.isEmpty else { return }
+        let ids = items.map(\.id)
+        // Undo reverts only the threads this changed; ones already that way stay as they were.
+        let changed = Set(items.filter { !$0.labelIDs.isSuperset(of: add) || !$0.labelIDs.isDisjoint(with: remove) }.map(\.id))
         for id in ids { applyLabels(id, add: add, remove: remove) }
         let failed = await runEach(ids) { api, id in try await api.modify(threadID: id, add: add, remove: remove) }
-        for id in failed { applyLabels(id, add: remove, remove: add) }
-        let done = ids.filter { !failed.contains($0) }
-        if !done.isEmpty { undoStack.append(.bulk(done.map(undo))) }
+        for id in failed where changed.contains(id) { applyLabels(id, add: remove, remove: add) }
+        let done = ids.filter { !failed.contains($0) && changed.contains($0) }
+        if !done.isEmpty { pushUndo(.bulk(done.map(undo))) }
         reportPartialFailure(failed.count, of: ids.count)
     }
 
@@ -629,7 +755,7 @@ public final class MailStore {
         applyLabels(id, add: [], remove: [GmailLabel.unread])
         do {
             try await api.modify(threadID: id, add: [], remove: [GmailLabel.unread])
-            undoStack.append(.read(threadID: id))
+            pushUndo(.read(threadID: id))
         } catch {
             applyLabels(id, add: [GmailLabel.unread], remove: [])
             handle(error, toast: "Merkintä epäonnistui")
@@ -639,24 +765,14 @@ public final class MailStore {
         if !checkedIDs.isEmpty { await bulkRemove(trashing: false); return }
         guard let id = selectedThreadID, let index = selectedIndex else { return }
         let summary = threads[index]
-        let removes = activeQuery?.contains("in:inbox") ?? false
-        if removes {
-            removeRow(at: index)
+        if listIsInbox {
             let op = Task { try await self.api.modify(threadID: id, add: [], remove: [GmailLabel.inbox]) }
-            await selectAfterRemoval(at: index)
-            do {
-                try await op.value
-                undoStack.append(.archive(summary, index: index, removed: true))
-            } catch {
-                insertRow(summary, at: index)
-                await move(to: id)
-                handle(error, toast: "Arkistointi epäonnistui")
-            }
+            await removeAndAdvance(summary, at: index, undo: .archive(summary, index: index, removed: true), operation: op, failure: "Arkistointi epäonnistui")
         } else {
             applyLabels(id, add: [], remove: [GmailLabel.inbox])
             do {
                 try await api.modify(threadID: id, add: [], remove: [GmailLabel.inbox])
-                undoStack.append(.archive(summary, index: index, removed: false))
+                pushUndo(.archive(summary, index: index, removed: false))
             } catch {
                 applyLabels(id, add: [GmailLabel.inbox], remove: [])
                 handle(error, toast: "Arkistointi epäonnistui")
@@ -668,16 +784,26 @@ public final class MailStore {
         if !checkedIDs.isEmpty { await bulkRemove(trashing: true); return }
         guard let id = selectedThreadID, let index = selectedIndex else { return }
         let summary = threads[index]
-        removeRow(at: index)
         let op = Task { try await self.api.trash(threadID: id) }
+        await removeAndAdvance(summary, at: index, undo: .trash(summary, index: index), operation: op, failure: "Roskakoriin siirto epäonnistui")
+    }
+
+    /// Takes the row out and moves on while Gmail is called; puts it back if the call fails.
+    private func removeAndAdvance(_ summary: ThreadSummary, at index: Int, undo action: UndoAction, operation: Task<Void, Error>, failure: String) async {
+        removeRow(at: index)
+        let epoch = listEpoch
+        // On the stack before moving on: opening the next thread takes a while and ⌘Z may come first.
+        let entry = pushUndo(action, operation: operation)
         await selectAfterRemoval(at: index)
         do {
-            try await op.value
-            undoStack.append(.trash(summary, index: index))
+            try await operation.value
+            extendRemoval(summary.id)
         } catch {
+            undoStack.removeAll { $0.id == entry }
+            handle(error, toast: failure)
+            guard epoch == listEpoch else { return }
             insertRow(summary, at: index)
-            await move(to: id)
-            handle(error, toast: "Roskakoriin siirto epäonnistui")
+            await move(to: summary.id)
         }
     }
 
@@ -695,7 +821,7 @@ public final class MailStore {
         applyLabels(id, add: add, remove: remove)
         do {
             try await api.modify(threadID: id, add: add, remove: remove)
-            undoStack.append(.star(threadID: id, added: adding))
+            pushUndo(.star(threadID: id, added: adding))
         } catch {
             applyLabels(id, add: remove, remove: add)
             handle(error, toast: "Tähden muutos epäonnistui")
@@ -711,7 +837,7 @@ public final class MailStore {
         applyLabels(id, add: [GmailLabel.unread], remove: [])
         do {
             try await api.modify(threadID: id, add: [GmailLabel.unread], remove: [])
-            undoStack.append(.unread(threadID: id))
+            pushUndo(.unread(threadID: id))
         } catch {
             applyLabels(id, add: [], remove: [GmailLabel.unread])
             handle(error, toast: "Merkintä epäonnistui")
@@ -719,12 +845,27 @@ public final class MailStore {
     }
 
     public func undo() async {
-        guard let action = undoStack.popLast() else { return }
+        guard let entry = undoStack.popLast() else { return }
+        if let operation = entry.operation {
+            // A failed removal puts the row back itself; there is nothing to undo.
+            guard (try? await operation.value) != nil else { return }
+        }
         do {
-            try await performUndo(action, moveSelection: true)
+            try await performUndo(entry.action, moveSelection: true)
+        } catch let partial as PartialUndo {
+            pushUndo(.bulk(partial.remaining))
+            handle(partial.error, toast: "Kumoaminen epäonnistui")
         } catch {
+            pushUndo(entry.action)
             handle(error, toast: "Kumoaminen epäonnistui")
         }
+    }
+
+    @discardableResult
+    private func pushUndo(_ action: UndoAction, operation: Task<Void, Error>? = nil) -> Int {
+        nextUndoID += 1
+        undoStack.append(UndoEntry(id: nextUndoID, action: action, operation: operation))
+        return nextUndoID
     }
 
     private func performUndo(_ action: UndoAction, moveSelection: Bool) async throws {
@@ -753,21 +894,58 @@ public final class MailStore {
             applyLabels(id, add: [GmailLabel.unread], remove: [])
         case .bulk(let actions):
             // Ascending list positions, so reinserted rows land where they were.
-            for inner in actions { try await performUndo(inner, moveSelection: false) }
+            // One failure does not stop the rest; the failed ones can be undone again.
+            var failed: [UndoAction] = []
+            var lastError: Error?
+            for inner in actions {
+                do { try await performUndo(inner, moveSelection: false) } catch { failed.append(inner); lastError = error }
+            }
+            if let lastError { throw PartialUndo(remaining: failed, error: lastError) }
         }
     }
 
     // MARK: - Helpers
 
+    /// Whether the open list is the inbox, so archiving takes threads out of it.
+    private var listIsInbox: Bool {
+        activeQuery.map(Self.includesInbox) ?? false
+    }
+
+    /// `in:inbox` as a term of its own; `-in:inbox` excludes the inbox.
+    static func includesInbox(_ query: String) -> Bool {
+        query.split(whereSeparator: \.isWhitespace).contains {
+            $0.trimmingCharacters(in: CharacterSet(charactersIn: "()")).lowercased() == "in:inbox"
+        }
+    }
+
     private func removeRow(at index: Int) {
-        changesDuringRefresh?.append(.removed(threads[index].id))
-        threads.remove(at: index)
+        let summary = threads.remove(at: index)
+        changesDuringRefresh?.append(.removed(summary.id))
+        if let query = activeQuery { recentlyRemoved[summary.id] = (query, .now + removalGrace) }
+        if summary.isUnread { unreadRowChanged(summary.id, unread: false) }
     }
 
     private func insertRow(_ summary: ThreadSummary, at index: Int) {
         changesDuringRefresh?.append(.restored(summary, index: index))
+        recentlyRemoved[summary.id] = nil
         guard !threads.contains(where: { $0.id == summary.id }) else { return }
         threads.insert(summary, at: min(index, threads.count))
+        if summary.isUnread { unreadRowChanged(summary.id, unread: true) }
+    }
+
+    /// Gmail search lags the change by a few seconds from when it went through, not from when it was asked.
+    private func extendRemoval(_ id: String) {
+        guard let removal = recentlyRemoved[id] else { return }   // undone meanwhile
+        recentlyRemoved[id] = (removal.query, .now + removalGrace)
+    }
+
+    /// An unread thread left or came back to the visible view.
+    private func unreadRowChanged(_ id: String, unread: Bool) {
+        if searchQuery == nil, let view = activeViewID, let count = unreadCounts[view] {
+            unreadCounts[view] = max(0, count + (unread ? 1 : -1))
+        }
+        onUnreadChanged?(id, unread)
+        scheduleCountsRefresh()
     }
 
     private func selectAfterRemoval(at index: Int) async {
@@ -791,8 +969,13 @@ public final class MailStore {
                 unreadCounts[view] = max(0, count + (threads[i].isUnread ? 1 : -1))
             }
         }
+        let touchesInbox = add.contains(GmailLabel.inbox) || remove.contains(GmailLabel.inbox)
         if touchesUnread {
             onUnreadChanged?(id, add.contains(GmailLabel.unread))
+            scheduleCountsRefresh()
+        } else if touchesInbox, threads.first(where: { $0.id == id })?.isUnread == true {
+            // Archived (or back in the inbox) while unread: the inbox badge changes.
+            onUnreadChanged?(id, add.contains(GmailLabel.inbox))
             scheduleCountsRefresh()
         }
         func update(_ thread: inout MailThread) {

@@ -25,9 +25,31 @@ public enum EncodedWords {
         return result
     }
 
+    /// Space-separated encoded words, each within the 75-character limit (RFC 2047 §2), so the
+    /// header can be folded between them.
     public static func encode(_ text: String) -> String {
         guard text.unicodeScalars.contains(where: { !$0.isASCII }) else { return text }
-        return "=?UTF-8?B?\(Data(text.utf8).base64EncodedString())?="
+        return words(text).joined(separator: " ")
+    }
+
+    /// 39 bytes is 52 base64 characters, plus 12 for `=?UTF-8?B?` and `?=` makes 64: under the
+    /// 75 limit with room for a ` filename="` prefix on a folded 78-character line.
+    private static let maxBytesPerWord = 39
+
+    private static func words(_ text: String) -> [String] {
+        var chunks: [Data] = []
+        var current = Data()
+        // Whole scalars only: a word must not end inside a UTF-8 sequence.
+        for scalar in text.unicodeScalars {
+            let bytes = Data(String(scalar).utf8)
+            if current.count + bytes.count > maxBytesPerWord {
+                chunks.append(current)
+                current = Data()
+            }
+            current.append(bytes)
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks.map { "=?UTF-8?B?\($0.base64EncodedString())?=" }
     }
 
     private static func decodeWord(charset: String, encoding: String, text: String) -> String? {

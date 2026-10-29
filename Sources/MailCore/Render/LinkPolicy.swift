@@ -24,6 +24,9 @@ public enum LinkPolicy {
         case "http", "https":
             if isUserClick { return .openInBrowser }
             return fromMainFrame ? .cancel : .allow
+        case "tel", "sms":
+            // Phone numbers become links through the iOS data detectors; the system app asks before calling.
+            return isUserClick ? .openInBrowser : .cancel
         default:
             return .cancel
         }

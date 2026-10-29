@@ -14,7 +14,7 @@ final class KeyboardMonitor {
             guard let app, Self.isMainWindowKey(app), !Self.isEditingText() else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             // Arrow keys move through the list, except while the reading pane has focus (they scroll it).
-            let readingFocused = NSApp.keyWindow?.firstResponder is WKWebView
+            let readingFocused = Self.isReadingPaneFocused()
             let characters: String = switch event.keyCode {
             case 36, 76: "\r"
             case 53: "\u{1b}"
@@ -37,7 +37,8 @@ final class KeyboardMonitor {
                 for: characters,
                 command: flags.contains(.command),
                 control: flags.contains(.control),
-                option: flags.contains(.option)
+                option: flags.contains(.option),
+                selectingText: readingFocused || Self.isSelectingText()
             ) else { return event }
             guard app.phase == .ready else { return event }
             Task { await app.perform(command) }
@@ -48,6 +49,22 @@ final class KeyboardMonitor {
     private static func isMainWindowKey(_ app: AppModel) -> Bool {
         guard let window = NSApp.keyWindow, window.attachedSheet == nil else { return false }
         return window === app.mainWindow
+    }
+
+    /// The WKWebView or one of its subviews (WebKit may focus an inner view) has focus.
+    private static func isReadingPaneFocused() -> Bool {
+        var view = NSApp.keyWindow?.firstResponder as? NSView
+        while let current = view {
+            if current is WKWebView { return true }
+            view = current.superview
+        }
+        return false
+    }
+
+    /// Read-only selectable text (`.textSelection(.enabled)`) has focus.
+    private static func isSelectingText() -> Bool {
+        guard let textView = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        return !textView.isEditable && textView.isSelectable
     }
 
     private static func isEditingText() -> Bool {

@@ -25,8 +25,8 @@ public enum ComposeFactory {
 
         let references = [message.references, message.messageIDHeader].compactMap { $0 }.joined(separator: " ")
         return Draft(
-            to: to.map(\.rfc5322).joined(separator: ", "),
-            cc: cc.map(\.rfc5322).joined(separator: ", "),
+            to: to.map(\.formatted).joined(separator: ", "),
+            cc: cc.map(\.formatted).joined(separator: ", "),
             subject: prefixed("Re:", message.subject),
             body: lead(signature) + "\n\n" + attribution(for: message, timeZone: timeZone) + "\n" + quote(message.plainTextForQuoting),
             threadID: thread.id,
@@ -38,10 +38,10 @@ public enum ComposeFactory {
 
     public static func forward(_ message: Message, in thread: MailThread, signature: Signature? = nil, timeZone: TimeZone = .current) -> Draft {
         var header = ["", "", "---------- Välitetty viesti ----------"]
-        if let from = message.from { header.append("Lähettäjä: \(from.rfc5322)") }
+        if let from = message.from { header.append("Lähettäjä: \(from.formatted)") }
         header.append("Päivämäärä: \(finnishDate(message.date, timeZone: timeZone))")
         header.append("Aihe: \(message.subject)")
-        if !message.to.isEmpty { header.append("Vastaanottaja: \(message.to.map(\.rfc5322).joined(separator: ", "))") }
+        if !message.to.isEmpty { header.append("Vastaanottaja: \(message.to.map(\.formatted).joined(separator: ", "))") }
         header.append("")
         return Draft(
             subject: prefixed("Fwd:", message.subject),

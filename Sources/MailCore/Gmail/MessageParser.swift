@@ -69,12 +69,20 @@ public enum MessageParser {
         let mime = (part.mimeType ?? "").lowercased()
         let filename = part.filename ?? ""
         if let parts = part.parts, !parts.isEmpty {
+            // Alternatives are one body in different formats: keep the first of each.
+            // Other multiparts (Apple Mail's html, image, html) are pieces of one body: join them.
+            let alternative = mime == "multipart/alternative"
             for child in parts {
-                walk(child, messageID: messageID, text: &text, html: &html, attachments: &attachments)
+                var childText: String?
+                var childHTML: String?
+                walk(child, messageID: messageID, text: &childText, html: &childHTML, attachments: &attachments)
+                if let childText { text = text.map { alternative ? $0 : $0 + "\n" + childText } ?? childText }
+                if let childHTML { html = html.map { alternative ? $0 : $0 + childHTML } ?? childHTML }
             }
             return
         }
-        let isAttachment = !filename.isEmpty || part.body?.attachmentId != nil
+        let contentID = part.header("Content-ID").map(contentIDValue)
+        let isAttachment = !filename.isEmpty || part.body?.attachmentId != nil || (contentID != nil && !mime.hasPrefix("text/"))
         if isAttachment {
             attachments.append(Attachment(
                 messageID: messageID,
@@ -83,18 +91,25 @@ public enum MessageParser {
                 filename: filename.isEmpty ? "liite" : EncodedWords.decode(filename),
                 mimeType: mime.isEmpty ? "application/octet-stream" : mime,
                 size: part.body?.size ?? 0,
-                inlineData: part.body?.data.flatMap(Base64URL.decode)
+                inlineData: part.body?.data.flatMap(Base64URL.decode),
+                contentID: contentID
             ))
             return
         }
         guard let data = part.body?.data.flatMap(Base64URL.decode) else { return }
         let charset = part.header("Content-Type").flatMap(charsetParameter)
         let decoded = Charset.string(from: data, charset: charset)
-        if mime == "text/plain", text == nil {
+        if mime == "text/plain" {
             text = decoded
-        } else if mime == "text/html", html == nil {
+        } else if mime == "text/html" {
             html = decoded
         }
+    }
+
+    static func contentIDValue(_ header: String) -> String {
+        var value = header.trimmingCharacters(in: .whitespaces)
+        if value.hasPrefix("<"), value.hasSuffix(">") { value = String(value.dropFirst().dropLast()) }
+        return value
     }
 
     static func charsetParameter(_ contentType: String) -> String? {

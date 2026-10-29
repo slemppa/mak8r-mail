@@ -24,12 +24,46 @@ import WebKit
         #expect(parts[2].hasPrefix(" open"))
     }
 
+    @Test func explicitOpenSetKeepsDocumentStableWhenMarkedRead() {
+        let unread = MailThread(id: "t", messages: [message("1", text: "a"), message("2", text: "b", unread: true), message("3", text: "c")])
+        let read = MailThread(id: "t", messages: [message("1", text: "a"), message("2", text: "b"), message("3", text: "c")])
+        let before = ThreadHTML.document(for: unread, me: nil, openMessageIDs: ["2"])
+        let after = ThreadHTML.document(for: read, me: nil, openMessageIDs: ["2"])
+        #expect(before == after)
+        let parts = details(after)
+        #expect(!parts[0].hasPrefix(" open"))
+        #expect(parts[1].hasPrefix(" open"))
+        #expect(parts[2].hasPrefix(" open"))
+    }
+
     @Test func textBodyIsEscapedAndLinkified() {
         let thread = MailThread(id: "t", messages: [message("1", text: "<script>alert(1)</script>\nKatso https://example.fi/a?b=1&c=2 !")])
         let html = ThreadHTML.document(for: thread, me: nil)
         #expect(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
         #expect(!html.contains("<script>alert"))
         #expect(html.contains("<a href=\"https://example.fi/a?b=1&amp;c=2\">https://example.fi/a?b=1&amp;c=2</a>"))
+    }
+
+    @Test func cidImagesBecomeDataURLsAndLeaveTheAttachmentList() {
+        let logo = MailCore.Attachment(messageID: "1", partID: "1", attachmentID: "a", filename: "liite", mimeType: "image/png", size: 3, inlineData: Data([1, 2, 3]), contentID: "Logo@X")
+        let pdf = MailCore.Attachment(messageID: "1", partID: "2", attachmentID: "b", filename: "lasku.pdf", mimeType: "application/pdf", size: 3)
+        let thread = MailThread(id: "t", messages: [message("1", html: "<img src=\"cid:logo@x\">", attachments: [logo, pdf])])
+        let html = ThreadHTML.document(for: thread, me: nil)
+        #expect(html.contains("data:image/png;base64,AQID"))
+        #expect(!html.contains("cid:logo@x"))
+        #expect(html.contains("lasku.pdf"))
+        #expect(!html.contains(">liite<"))
+    }
+
+    @Test func unloadedCidImageStaysListed() {
+        let logo = MailCore.Attachment(messageID: "1", partID: "1", attachmentID: "a", filename: "logo.png", mimeType: "image/png", size: 3, contentID: "logo@x")
+        let html = ThreadHTML.document(for: MailThread(id: "t", messages: [message("1", html: "<img src=\"cid:logo@x\">", attachments: [logo])]), me: nil)
+        #expect(html.contains("logo.png"))
+    }
+
+    @Test func protocolRelativeURLsGetHTTPS() {
+        let fixed = ThreadHTML.fixProtocolRelativeURLs(#"<img src="//cdn.x/a.png"><td background='//cdn.x/b.png' style="background:url(//cdn.x/c.png)"><a href="//x.fi">"#)
+        #expect(fixed == #"<img src="https://cdn.x/a.png"><td background='https://cdn.x/b.png' style="background:url(https://cdn.x/c.png)"><a href="//x.fi">"#)
     }
 
     @Test func senderNameIsEscaped() {

@@ -15,7 +15,7 @@ enum Theme {
     static let muted = dynamic(light: 0x8C8C8C, dark: 0x7D7D7D)
     static let hover = dynamic(light: 0xF2F2F0, dark: 0x1B1B1D)
     static let selected = dynamic(light: 0xEBEBE9, dark: 0x232325)
-    static let checked = dynamic(light: 0xF6ECEA, dark: 0x2A1C19)
+    static let checked = dynamic(light: 0xF0DEDA, dark: 0x3A2420)
 
     #if os(macOS)
     static let body = Font.system(size: 13)

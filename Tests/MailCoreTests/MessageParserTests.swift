@@ -18,6 +18,27 @@ import Testing
         #expect(a.size == 12345)
     }
 
+    @Test func inlineImagePartKeepsContentID() throws {
+        let json = #"{"id":"t","messages":[{"id":"m","threadId":"t","payload":{"mimeType":"multipart/related","parts":[{"partId":"0","mimeType":"text/html","body":{"data":"PGltZyBzcmM9ImNpZDpsb2dvQHgiPg"}},{"partId":"1","mimeType":"image/png","headers":[{"name":"Content-ID","value":"<logo@x>"}],"body":{"attachmentId":"att9","size":10}}]}}]}"#
+        let m = MessageParser.thread(try JSONDecoder().decode(GmailThreadDTO.self, from: Data(json.utf8))).messages[0]
+        #expect(m.htmlBody == "<img src=\"cid:logo@x\">")
+        let a = try #require(m.attachments.first)
+        #expect(a.contentID == "logo@x")
+        #expect(a.attachmentID == "att9")
+    }
+
+    @Test func appleMailHTMLAroundImageIsJoined() throws {
+        func b64(_ s: String) -> String {
+            Data(s.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        // alternative[ text, mixed[ html, image, html ], html ]: one body per alternative, the mixed pieces joined.
+        let json = #"{"id":"t","messages":[{"id":"m","threadId":"t","payload":{"mimeType":"multipart/alternative","parts":[{"mimeType":"text/plain","body":{"data":"\#(b64("Alku\nLoppu"))"}},{"mimeType":"multipart/mixed","parts":[{"mimeType":"text/html","body":{"data":"\#(b64("<p>Alku</p>"))"}},{"partId":"1.1","mimeType":"image/jpeg","filename":"kuva.jpg","body":{"attachmentId":"att1","size":10}},{"mimeType":"text/html","body":{"data":"\#(b64("<p>Loppu</p>"))"}}]},{"mimeType":"text/html","body":{"data":"\#(b64("<p>Toinen</p>"))"}}]}}]}"#
+        let m = MessageParser.thread(try JSONDecoder().decode(GmailThreadDTO.self, from: Data(json.utf8))).messages[0]
+        #expect(m.htmlBody == "<p>Alku</p><p>Loppu</p>")
+        #expect(m.textBody == "Alku\nLoppu")
+        #expect(m.attachments.map(\.filename) == ["kuva.jpg"])
+    }
+
     @Test func headersAreParsed() throws {
         let thread = MessageParser.thread(try Fixture.thread("thread_full_multipart"))
         let first = thread.messages[0]

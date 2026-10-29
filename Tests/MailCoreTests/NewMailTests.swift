@@ -3,8 +3,8 @@ import Testing
 @testable import MailCore
 
 @Suite struct NewMailDetectorTests {
-    func s(_ id: String) -> ThreadSummary {
-        ThreadSummary(id: id, subject: id, sender: id, snippet: "", date: Date(timeIntervalSince1970: 0), labelIDs: [GmailLabel.unread], hasAttachments: false, messageCount: 1)
+    func s(_ id: String, at time: TimeInterval = 0, messages: Int = 1) -> ThreadSummary {
+        ThreadSummary(id: id, subject: id, sender: id, snippet: "", date: Date(timeIntervalSince1970: time), labelIDs: [GmailLabel.unread], hasAttachments: false, messageCount: messages)
     }
 
     @Test func firstCheckOnlyRecordsBaseline() {
@@ -37,6 +37,20 @@ import Testing
         _ = d.process([])
         d.acknowledge("a")         // user marked it unread by hand
         #expect(d.process([s("a")]).isEmpty)
+    }
+
+    @Test func olderThreadSlidingIntoCutOffListIsNotNew() {
+        var d = NewMailDetector()
+        _ = d.process([s("a", at: 3), s("b", at: 2)], truncated: true)
+        // "a" was read, so "c" from below the cut shows up; a real new one is newer than the list.
+        #expect(d.process([s("n", at: 4), s("b", at: 2), s("c", at: 1)], truncated: true) == [.single(s("n", at: 4))])
+    }
+
+    @Test func newReplyInUnreadThreadIsReported() {
+        var d = NewMailDetector()
+        _ = d.process([s("a")])
+        #expect(d.process([s("a", at: 5, messages: 2)]) == [.single(s("a", at: 5, messages: 2))])
+        #expect(d.process([s("a", at: 5, messages: 2)]).isEmpty)
     }
 
     @Test func exactlyThreeAreStillIndividual() {
@@ -93,6 +107,17 @@ import Testing
         api.update { $0.lists["in:inbox is:unread"] = ["a"]; $0.inboxUnread = 1 }
         #expect(await monitor.check().isEmpty)
         #expect(monitor.unreadCount == 1)
+    }
+
+    @Test func readingWithMoreUnreadThanLimitDoesNotNotify() async {
+        for i in 0..<3 {
+            api.addThread("t\(i)", labels: [GmailLabel.inbox, GmailLabel.unread], in: ["in:inbox is:unread"])
+            api.update { $0.threads["t\(i)"]!.messages[0].date = Date(timeIntervalSince1970: TimeInterval(100 - i)) }
+        }
+        let monitor = InboxMonitor(api: api, limit: 2)
+        _ = await monitor.check()
+        api.update { $0.lists["in:inbox is:unread"] = ["t1", "t2"] }   // t0 read
+        #expect(await monitor.check().isEmpty)
     }
 
     @Test func unchangedUnreadIsNotRefetched() async {

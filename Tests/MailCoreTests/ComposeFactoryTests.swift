@@ -33,7 +33,7 @@ import Testing
     @Test func replyAddressesSenderAndQuotes() {
         let m = sampleMessage()
         let d = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
-        #expect(d.to == "\"Matti\" <matti@example.fi>")
+        #expect(d.to == "Matti <matti@example.fi>")
         #expect(d.cc.isEmpty)
         #expect(d.subject == "Re: Tapaaminen")
         #expect(d.threadID == "t1")
@@ -41,6 +41,23 @@ import Testing
         #expect(d.references == "<m0@example.fi> <m1@example.fi>")
         #expect(d.body == "\n\nPe 25.9.2026 klo 10.42 Matti kirjoitti:\n> Rivi 1\n>\n> Rivi 3")
         #expect(d.attachments.isEmpty)
+    }
+
+    @Test func nonASCIINamesStayReadableAndAreEncodedOnSend() {
+        let m = sampleMessage(from: MailAddress(name: "Matti Mäkinen", email: "matti@example.fi"),
+                              to: [MailAddress(name: "Äiti, Liisa", email: "liisa@example.fi")], cc: [])
+        let reply = ComposeFactory.reply(to: m, in: thread(m), me: "x@y.fi", all: true, timeZone: helsinki)
+        #expect(reply.to == "Matti Mäkinen <matti@example.fi>, \"Äiti, Liisa\" <liisa@example.fi>")
+        let forward = ComposeFactory.forward(m, in: thread(m), timeZone: helsinki)
+        #expect(forward.body.contains("Lähettäjä: Matti Mäkinen <matti@example.fi>"))
+        #expect(forward.body.contains("Vastaanottaja: \"Äiti, Liisa\" <liisa@example.fi>"))
+        #expect(!forward.body.contains("=?"))
+
+        let parsed = AddressParser.parseList(reply.to)
+        #expect(parsed == [MailAddress(name: "Matti Mäkinen", email: "matti@example.fi"), MailAddress(name: "Äiti, Liisa", email: "liisa@example.fi")])
+        let raw = String(decoding: MessageBuilder.build(OutgoingMessage(from: MailAddress(name: nil, email: "x@y.fi"), to: parsed, subject: "s", body: "b")), as: UTF8.self)
+        #expect(raw.contains("To: =?UTF-8?B?"))
+        #expect(!raw.contains("Mäkinen"))
     }
 
     @Test func replyPrefersReplyTo() {
@@ -84,7 +101,7 @@ import Testing
         #expect(d.to.isEmpty)
         #expect(d.threadID == nil)
         #expect(d.body.contains("---------- Välitetty viesti ----------"))
-        #expect(d.body.contains("Lähettäjä: \"Matti\" <matti@example.fi>"))
+        #expect(d.body.contains("Lähettäjä: Matti <matti@example.fi>"))
         #expect(d.body.contains("Aihe: Tapaaminen"))
         #expect(d.body.hasSuffix("Rivi 1\n\nRivi 3"))
         #expect(d.attachments.map(\.filename) == ["agenda.pdf"])

@@ -69,6 +69,8 @@ final class AppModel {
     let composeDock = ComposeDock()
 
     var detailFocusRequest = 0
+    /// Leftover drafts are offered once per launch, not on every return to `.ready`.
+    @ObservationIgnored var offeredDraftRestore = false
     #if os(macOS)
     @ObservationIgnored weak var mainWindow: NSWindow?
     #endif
@@ -88,6 +90,9 @@ final class AppModel {
             send: { [weak self] draft in try await self?.deliver(draft) },
             onFailure: { [weak self] draft, error in self?.reopenFailed(draft, error: error) }
         )
+        composeDock.onDetachedFailure = { [weak self] session, error in
+            self?.showFailed(session, error: error)
+        }
         guard config != nil else { return }
         notifier.onOpenThread = { [weak self] id, account in
             guard let self else { return }
@@ -209,8 +214,13 @@ final class AppModel {
         updatePhase()
     }
 
-    /// Switches the visible account.
+    /// Switches the visible account and catches its list up: only the visible one refreshes on the timer.
     func switchAccount(_ email: String) {
+        activate(email)
+        if let store, phase == .ready { Task { await store.refresh() } }
+    }
+
+    private func activate(_ email: String) {
         accounts.activate(email)
         saveAccounts()
         signInError = expired.contains(email) ? "Kirjautuminen tilille \(email) on vanhentunut. Kirjaudu uudelleen." : nil
@@ -336,7 +346,11 @@ final class AppModel {
     @ObservationIgnored var openMainWindow: (() -> Void)?
 
     func openThread(_ id: String, account: String? = nil) async {
-        if let account, account != accounts.active { switchAccount(account) }
+        if let account, account != accounts.active {
+            activate(account)
+            // Only the visible account's list refreshes on the timer; load this one so the thread is in it.
+            if phase == .ready { await store?.refresh() }
+        }
         await store?.openInInbox(threadID: id)
     }
 
@@ -440,11 +454,14 @@ final class AppModel {
 
     /// Opens `draft` in the composer card. `restored` drafts came from disk and stay saved even if untouched.
     func presentCompose(_ draft: Draft, restored: Bool = false) {
-        let session = ComposeSession(draft: draft, store: drafts, keepOnClose: restored) { [weak self] draft in
+        composeDock.present(makeSession(draft, restored: restored))
+        openMainWindow?()
+    }
+
+    private func makeSession(_ draft: Draft, restored: Bool) -> ComposeSession {
+        ComposeSession(draft: draft, store: drafts, keepOnClose: restored) { [weak self] draft in
             try await self?.send(draft)
         }
-        composeDock.present(session)
-        openMainWindow?()
     }
 
     /// Checks the recipients, then sends after the undo-send delay (at once when it is off).
@@ -464,8 +481,17 @@ final class AppModel {
 
     /// A delayed send failed: bring the draft back in the composer with the error.
     func reopenFailed(_ draft: Draft, error: Error) {
-        sendErrors[draft.id] = Self.sendErrorMessage(error)
-        presentCompose(draft, restored: true)
+        showFailed(makeSession(draft, restored: true), error: error)
+    }
+
+    /// Shows a failed message with its error, without replacing one being written: then it opens
+    /// once that closes. The draft is on disk either way.
+    private func showFailed(_ session: ComposeSession, error: Error) {
+        sendErrors[session.draft.id] = Self.sendErrorMessage(error)
+        if !composeDock.presentWhenFree(session) {
+            store?.toast = "Lähetys epäonnistui — viesti tallennettiin luonnoksiin"
+        }
+        openMainWindow?()
     }
 
     static func sendErrorMessage(_ error: Error) -> String {
@@ -503,8 +529,9 @@ final class AppModel {
 
     /// Drafts left over from an earlier session that the composer is not showing.
     var unsentDrafts: [Draft] {
-        let pending = Set(pendingSends.items.map(\.id))
-        return drafts.all().filter { $0.id != composeDock.current?.draft.id && !pending.contains($0.id) }
+        let pending = Set(pendingSends.items.map(\.id)).union(pendingSends.sendingIDs)
+        let shown = Set(([composeDock.current] + composeDock.queued).compactMap { $0?.draft.id })
+        return drafts.all().filter { !shown.contains($0.id) && !pending.contains($0.id) }
     }
 
     /// Opens the newest leftover draft; the rest stay saved and are offered again next launch.

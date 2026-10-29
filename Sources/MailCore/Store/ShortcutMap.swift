@@ -62,12 +62,14 @@ public struct ShortcutMap: Sendable, Equatable {
         ShortcutMap().command(for: characters, command: command, control: control, option: option)
     }
 
-    public func command(for characters: String, command: Bool, control: Bool, option: Bool) -> MailCommand? {
+    /// - Parameter selectingText: focus is on selectable text (the reading pane); ⌘A then selects
+    ///   the text, as everywhere else in macOS, instead of checking every thread.
+    public func command(for characters: String, command: Bool, control: Bool, option: Bool, selectingText: Bool = false) -> MailCommand? {
         if command {
             guard !control, !option else { return nil }
             switch characters {
             case "z": return .undo
-            case "a": return .checkAll
+            case "a": return selectingText ? nil : .checkAll
             default: return nil
             }
         }

@@ -48,6 +48,20 @@ import Testing
         #expect(EncodedWords.decode(String(subjectLine.dropFirst(9))) == "Hyvää päivää")
     }
 
+    @Test func longHeadersAreFolded() {
+        var m = message(subject: String(repeating: "Hyvää päivää ", count: 20),
+                        attachments: [OutgoingAttachment(filename: String(repeating: "pöytäkirja ", count: 12) + ".pdf", mimeType: "application/pdf", data: Data([1]))])
+        m.references = (1...20).map { "<message-\($0)@mail.example.fi>" }.joined(separator: " ")
+        let raw = text(MessageBuilder.build(m, boundary: "B"))
+        #expect(raw.components(separatedBy: "\r\n").filter { $0.utf8.count > 78 } == [])
+        let unfolded = raw.replacingOccurrences(of: "\r\n ", with: " ")
+        let subject = unfolded.components(separatedBy: "\r\n").first { $0.hasPrefix("Subject: ") }!
+        #expect(EncodedWords.decode(String(subject.dropFirst(9))) == m.subject)
+        #expect(unfolded.contains("References: \(m.references!)\r\n"))
+        let disposition = unfolded.components(separatedBy: "\r\n").first { $0.hasPrefix("Content-Disposition: ") }!
+        #expect(EncodedWords.decode(String(disposition.split(separator: "\"")[1])) == m.attachments[0].filename)
+    }
+
     @Test func singlePartBodyIsBase64UTF8() throws {
         let raw = text(MessageBuilder.build(message(body: "Hei äiti\nterveisiä")))
         #expect(raw.contains("Content-Type: text/plain; charset=utf-8"))

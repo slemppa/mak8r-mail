@@ -64,14 +64,17 @@ struct ThreadWebView: PlatformViewRepresentable {
         guard coordinator.loadedHTML != html || coordinator.loadedRemote != allowRemoteContent else { return }
         coordinator.loadedHTML = html
         coordinator.loadedRemote = allowRemoteContent
+        coordinator.loadGeneration += 1
+        let generation = coordinator.loadGeneration
         let html = self.html
         let allowRemote = allowRemoteContent
         Task { @MainActor in
+            let rules = allowRemote ? nil : await RemoteContentBlocker.ruleList()
+            // A newer update may have finished while this one awaited the rule list.
+            guard generation == coordinator.loadGeneration else { return }
             let controller = webView.configuration.userContentController
             controller.removeAllContentRuleLists()
-            if !allowRemote, let rules = await RemoteContentBlocker.ruleList() {
-                controller.add(rules)
-            }
+            if let rules { controller.add(rules) }
             webView.loadHTMLString(html, baseURL: nil)
         }
     }
@@ -79,6 +82,7 @@ struct ThreadWebView: PlatformViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var loadedHTML: String?
         var loadedRemote = false
+        var loadGeneration = 0
         var focusRequest = 0
         var onAttachment: (ThreadHTML.AttachmentAction) -> Void = { _ in }
         var onMailto: (String) -> Void = { _ in }
@@ -140,8 +144,18 @@ struct ThreadWebView: PlatformViewRepresentable {
         try { var d = f.contentDocument; if (d && d.documentElement) { f.style.height = d.documentElement.scrollHeight + 'px'; } } catch (e) {}
       }
       function all() { document.querySelectorAll('iframe.html').forEach(fit); }
+      // Images load after the iframe's load event; follow the body's size instead of guessing when.
       document.querySelectorAll('iframe.html').forEach(function (f) {
-        f.addEventListener('load', function () { fit(f); setTimeout(function () { fit(f); }, 300); setTimeout(function () { fit(f); }, 1500); });
+        f.addEventListener('load', function () {
+          fit(f);
+          try {
+            var d = f.contentDocument;
+            if (window.ResizeObserver && d && d.body) { new ResizeObserver(function () { fit(f); }).observe(d.body); }
+            if (d) { d.querySelectorAll('img').forEach(function (img) { img.addEventListener('load', function () { fit(f); }); }); }
+          } catch (e) {}
+          setTimeout(function () { fit(f); }, 300);
+          setTimeout(function () { fit(f); }, 1500);
+        });
       });
       document.addEventListener('toggle', function () { setTimeout(all, 0); }, true);
       window.addEventListener('resize', all);

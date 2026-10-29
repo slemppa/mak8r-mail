@@ -31,6 +31,16 @@ import Testing
         #expect(MailAddress(name: "Äiti", email: "a@b.fi").rfc5322.hasPrefix("=?UTF-8?B?"))
     }
 
+    @Test func formattedIsUnencodedAndQuotesOnlyWhenNeeded() {
+        #expect(MailAddress(name: "Matti Mäkinen", email: "m@x.fi").formatted == "Matti Mäkinen <m@x.fi>")
+        #expect(MailAddress(name: "Mäkinen, Matti", email: "m@x.fi").formatted == "\"Mäkinen, Matti\" <m@x.fi>")
+        #expect(MailAddress(name: "Matti \"M\" M.", email: "m@x.fi").formatted == "\"Matti \\\"M\\\" M.\" <m@x.fi>")
+        #expect(MailAddress(name: nil, email: "m@x.fi").formatted == "m@x.fi")
+        for address in [MailAddress(name: "Mäkinen, Matti", email: "m@x.fi"), MailAddress(name: "Matti \"M\" M.", email: "m@x.fi"), MailAddress(name: "Äiti", email: "a@b.fi")] {
+            #expect(AddressParser.parseList(address.formatted) == [address])
+        }
+    }
+
     @Test func validityCheck() {
         #expect(MailAddress(name: nil, email: "a@b.fi").isValid)
         #expect(!MailAddress(name: nil, email: "foo").isValid)

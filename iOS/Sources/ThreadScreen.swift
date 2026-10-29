@@ -79,7 +79,7 @@ struct ThreadScreen: View {
                 .padding(.top, 6)
             }
             ThreadWebView(
-                html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: allowImages),
+                html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: allowImages, openMessageIDs: store.openUnreadIDs),
                 allowRemoteContent: allowImages,
                 onAttachment: { action in
                     Task { await AttachmentActions.perform(action, thread: thread, app: app) }

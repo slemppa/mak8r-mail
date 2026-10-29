@@ -17,8 +17,10 @@ public struct Attachment: Identifiable, Hashable, Sendable, Codable {
     public var size: Int
     /// Small attachments may be delivered inline in the payload instead of by id.
     public var inlineData: Data?
+    /// The part's Content-ID without angle brackets; HTML bodies show it with `cid:` URLs.
+    public var contentID: String?
 
-    public init(messageID: String, partID: String, attachmentID: String?, filename: String, mimeType: String, size: Int, inlineData: Data? = nil) {
+    public init(messageID: String, partID: String, attachmentID: String?, filename: String, mimeType: String, size: Int, inlineData: Data? = nil, contentID: String? = nil) {
         self.messageID = messageID
         self.partID = partID
         self.attachmentID = attachmentID
@@ -26,6 +28,7 @@ public struct Attachment: Identifiable, Hashable, Sendable, Codable {
         self.mimeType = mimeType
         self.size = size
         self.inlineData = inlineData
+        self.contentID = contentID
     }
 }
 

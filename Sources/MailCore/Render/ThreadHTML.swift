@@ -33,10 +33,17 @@ public enum ThreadHTML {
         return AttachmentAction(kind: kind, messageID: parts[0], partID: parts[1])
     }
 
-    public static func document(for thread: MailThread, me: String?, timeZone: TimeZone = .current, allowRemoteContent: Bool = false) -> String {
+    /// - Parameter openMessageIDs: messages shown expanded besides the latest; nil opens the unread
+    ///   ones. Pass the ids that were unread when the thread was opened so marking it read does not
+    ///   change the document (and reload the reading pane).
+    public static func document(
+        for thread: MailThread, me: String?, timeZone: TimeZone = .current,
+        allowRemoteContent: Bool = false, openMessageIDs: Set<String>? = nil
+    ) -> String {
         let lastIndex = thread.messages.indices.last
         let body = thread.messages.enumerated().map { index, message in
-            render(message, open: index == lastIndex || message.isUnread, me: me, timeZone: timeZone)
+            let open = index == lastIndex || (openMessageIDs.map { $0.contains(message.id) } ?? message.isUnread)
+            return render(message, open: open, me: me, timeZone: timeZone)
         }.joined(separator: "\n")
         return """
         <!doctype html>
@@ -54,13 +61,18 @@ public enum ThreadHTML {
         if !m.cc.isEmpty { meta.append("Kopio: \(HTMLText.escape(m.cc.map(\.displayName).joined(separator: ", ")))") }
 
         let content: String
-        if let html = m.htmlBody {
+        var embedded: Set<String> = []
+        if let body = m.htmlBody {
+            let resolved = embedInlineImages(body, attachments: m.attachments)
+            embedded = resolved.embedded
+            let html = fixProtocolRelativeURLs(resolved.html)
             content = "<iframe sandbox=\"allow-same-origin allow-popups allow-top-navigation-by-user-activation\" class=\"html\" scrolling=\"no\" srcdoc=\"\(HTMLText.escape(html))\"></iframe>"
         } else {
             content = "<div class=\"text\">\(linkify(HTMLText.escape(m.textBody ?? m.snippet)))</div>"
         }
 
-        let attachments = m.attachments.isEmpty ? "" : "<ul class=\"attachments\">" + m.attachments.map { a in
+        let listed = m.attachments.filter { !embedded.contains($0.id) }
+        let attachments = listed.isEmpty ? "" : "<ul class=\"attachments\">" + listed.map { a in
             let path = "\(pathComponent(a.messageID))/\(pathComponent(a.partID))"
             return "<li><span class=\"clip\">📎</span> <span class=\"name\">\(HTMLText.escape(a.filename))</span> <span class=\"size\">\(formatSize(a.size))</span> "
                 + "<a href=\"\(attachmentScheme)://preview/\(path)\">Esikatsele</a> · <a href=\"\(attachmentScheme)://save/\(path)\">Tallenna</a></li>"
@@ -70,6 +82,33 @@ public enum ThreadHTML {
         <details\(open ? " open" : "") class="msg"><summary><span class="avatar">\(HTMLText.escape(String(name.prefix(1)).uppercased()))</span><span class="from">\(HTMLText.escape(name))</span> <span class="addr">\(address)</span><span class="date">\(ComposeFactory.finnishDate(m.date, timeZone: timeZone))</span><div class="snippet">\(HTMLText.escape(m.snippet))</div></summary>
         <div class="meta">\(meta.joined(separator: " · "))</div>\(content)\(attachments)</details>
         """
+    }
+
+    /// Replaces `cid:` references with data URLs of the loaded inline parts; returns the ids of the
+    /// attachments now shown in the body, which the attachment list leaves out.
+    static func embedInlineImages(_ html: String, attachments: [Attachment]) -> (html: String, embedded: Set<String>) {
+        let byContentID = Dictionary(
+            attachments.compactMap { a in a.contentID.map { ($0.lowercased(), a) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !byContentID.isEmpty else { return (html, []) }
+        var embedded: Set<String> = []
+        let result = html.replacing(/(?i)cid:([^"'\s)>]+)/) { match -> String in
+            let raw = String(match.1)
+            let key = (raw.removingPercentEncoding ?? raw).lowercased()
+            guard let a = byContentID[key], let data = a.inlineData else { return String(match.0) }
+            embedded.insert(a.id)
+            let mime = a.mimeType.hasPrefix("image/") ? a.mimeType : "application/octet-stream"
+            return "data:\(mime);base64,\(data.base64EncodedString())"
+        }
+        return (result, embedded)
+    }
+
+    /// `//host/path` resolves against the document, which has no http(s) origin here, so it never loads.
+    static func fixProtocolRelativeURLs(_ html: String) -> String {
+        html
+            .replacing(/(?i)(\b(?:src|background|poster)\s*=\s*["']?)\/\//) { "\($0.1)https://" }
+            .replacing(/(?i)(url\(\s*["']?)\/\//) { "\($0.1)https://" }
     }
 
     private static func pathComponent(_ s: String) -> String {

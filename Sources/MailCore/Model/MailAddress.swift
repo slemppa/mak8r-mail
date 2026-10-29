@@ -14,6 +14,16 @@ public struct MailAddress: Hashable, Sendable, Codable {
         return email
     }
 
+    /// Unencoded form for fields people read and edit, e.g. `Matti Mäkinen <m@x.fi>`; the name
+    /// is quoted only when it holds characters `AddressParser` would otherwise split or misread.
+    public var formatted: String {
+        guard let name, !name.isEmpty else { return email }
+        let needsQuotes = name.contains(where: { "()<>[]:;@\\,.\"".contains($0) }) || name != name.trimmingCharacters(in: .whitespaces)
+        guard needsQuotes else { return "\(name) <\(email)>" }
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\" <\(email)>"
+    }
+
     public var rfc5322: String {
         guard let name, !name.isEmpty else { return email }
         let encoded = EncodedWords.encode(name)

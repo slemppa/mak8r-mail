@@ -8,6 +8,7 @@ struct PeekView: View {
     let width: CGFloat
     let onResize: (CGFloat) -> Void
     @State private var dragStart: CGFloat?
+    @State private var rendered = RenderedThread()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -30,10 +31,7 @@ struct PeekView: View {
         Rectangle()
             .fill(Theme.line)
             .frame(width: 1)
-            .overlay(Color.clear.frame(width: 8).contentShape(Rectangle()))
-            .onHover { inside in
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-            }
+            .overlay(Color.clear.frame(width: 8).contentShape(Rectangle()).pointerStyle(.columnResize))
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
@@ -47,7 +45,12 @@ struct PeekView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let thread = store.openThread {
+        // While an uncached thread loads, the previous one stays (dimmed) so the web view and its
+        // focus survive; a spinner replacing it would tear the WKWebView down.
+        if store.openThread == nil, !store.isOpeningThread {
+            ContentUnavailableView("Viestin avaaminen epäonnistui", systemImage: "exclamationmark.triangle")
+        } else if let thread = store.openThread ?? rendered.thread {
+            let loading = store.openThread == nil
             let allowImages = app.imagesAllowed(in: thread)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
@@ -72,7 +75,7 @@ struct PeekView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 ThreadWebView(
-                    html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: allowImages),
+                    html: rendered.document(for: thread, me: store.me, allowRemoteContent: allowImages, unreadAtOpen: store.openUnreadIDs),
                     allowRemoteContent: allowImages,
                     onAttachment: { action in
                         Task { await AttachmentActions.perform(action, thread: thread, app: app) }
@@ -85,8 +88,39 @@ struct PeekView: View {
                     focusRequest: app.detailFocusRequest
                 )
             }
+            .opacity(loading ? 0.4 : 1)
+            .allowsHitTesting(!loading)
+            .overlay { if loading { ProgressView() } }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// The peek's last rendered document. Rebuilt only when the thread or image setting changes, not on
+/// every body pass (each resize-drag frame). Messages unread when first shown stay expanded, so
+/// marking the thread read leaves the HTML as it was and the reading pane does not reload.
+@MainActor
+final class RenderedThread {
+    private(set) var thread: MailThread?
+    private var seen: Set<String> = []
+    private var open: Set<String> = []
+    private var key: (thread: MailThread, me: String?, remote: Bool)?
+    private var html = ""
+
+    func document(for thread: MailThread, me: String?, allowRemoteContent: Bool, unreadAtOpen: Set<String>) -> String {
+        if thread.id != self.thread?.id {
+            seen = []
+            open = []
+        }
+        self.thread = thread
+        for message in thread.messages where !seen.contains(message.id) {
+            seen.insert(message.id)
+            if message.isUnread || unreadAtOpen.contains(message.id) { open.insert(message.id) }
+        }
+        if let key, key.thread == thread, key.me == me, key.remote == allowRemoteContent { return html }
+        html = ThreadHTML.document(for: thread, me: me, allowRemoteContent: allowRemoteContent, openMessageIDs: open)
+        key = (thread, me, allowRemoteContent)
+        return html
     }
 }

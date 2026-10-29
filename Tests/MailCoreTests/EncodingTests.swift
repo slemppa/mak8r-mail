@@ -41,6 +41,18 @@ import Testing
         #expect(EncodedWords.encode("Hei") == "Hei")
     }
 
+    @Test func encodeSplitsLongTextIntoShortWords() {
+        let text = String(repeating: "Hyvää päivää äiti, ", count: 10) + "😀👍🏽"
+        let encoded = EncodedWords.encode(text)
+        let words = encoded.split(separator: " ")
+        #expect(words.count > 1)
+        #expect(words.allSatisfy { $0.count <= 75 && $0.hasPrefix("=?UTF-8?B?") && $0.hasSuffix("?=") })
+        // Each word decodes on its own, so none ends inside a UTF-8 sequence.
+        #expect(words.allSatisfy { !EncodedWords.decode(String($0)).hasPrefix("=?") })
+        #expect(words.map { EncodedWords.decode(String($0)) }.joined() == text)
+        #expect(EncodedWords.decode(encoded) == text)
+    }
+
     @Test func encodeRoundtripsNonASCII() {
         let encoded = EncodedWords.encode("Hyvä päivä")
         #expect(encoded.hasPrefix("=?UTF-8?B?"))

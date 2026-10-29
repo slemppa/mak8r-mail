@@ -237,10 +237,9 @@ struct ComposeScreen: View {
     }
 
     /// Picked files live outside the sandbox and are readable only for a moment, so they are
-    /// copied next to the draft; the message is built from the copies when it is sent.
-    private var attachmentDirectory: URL {
-        AppPaths.supportDirectory.appendingPathComponent("outgoing/\(draft.id.uuidString)", isDirectory: true)
-    }
+    /// copied next to the draft; the message is built from the copies when it is sent, and
+    /// the store removes them with the draft.
+    private var attachmentDirectory: URL { app.drafts.attachmentDirectory(for: draft.id) }
 
     private func addFiles(_ urls: [URL]) {
         for url in urls {
@@ -254,10 +253,16 @@ struct ComposeScreen: View {
         }
     }
 
+    /// A fresh subdirectory per attachment, so two files with the same name never overwrite
+    /// each other while the attachment keeps its own name.
+    private func newAttachmentURL(named filename: String) throws -> URL {
+        let directory = attachmentDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(filename)
+    }
+
     private func attach(copyOf url: URL) throws {
-        try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
-        let copy = attachmentDirectory.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: copy)
+        let copy = try newAttachmentURL(named: url.lastPathComponent)
         try FileManager.default.copyItem(at: url, to: copy)
         append(.file(copy))
     }
@@ -267,9 +272,7 @@ struct ComposeScreen: View {
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else { continue }
                 let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
-                let number = draft.attachments.count + 1
-                let url = attachmentDirectory.appendingPathComponent("Kuva \(number).\(ext)")
+                let url = try newAttachmentURL(named: "Kuva \(draft.attachments.count + 1).\(ext)")
                 try data.write(to: url, options: .atomic)
                 append(.file(url))
             } catch {

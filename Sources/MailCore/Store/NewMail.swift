@@ -14,25 +14,39 @@ public enum NewMailEvent: Equatable, Sendable {
 /// Decides which unread inbox threads are new since the previous check.
 /// The first check only records a baseline so launching the app does not flood notifications.
 public struct NewMailDetector: Sendable {
-    private var seen: Set<String>?
+    /// Message counts of the threads seen last time; a thread that grew got a new reply.
+    private var seen: [String: Int]?
+    private var acknowledged: Set<String> = []
+    /// When the last list was cut off, the oldest date on it: anything older only slid up
+    /// from below the cut because a thread above it was read.
+    private var floor: Date?
     public let maxIndividual: Int
 
     public init(maxIndividual: Int = 3) {
         self.maxIndividual = maxIndividual
     }
 
-    public mutating func process(_ unread: [ThreadSummary]) -> [NewMailEvent] {
-        let ids = Set(unread.map(\.id))
-        defer { seen = ids } // a thread read in between and unread again counts as new
+    /// `truncated`: more unread threads exist than `unread` holds.
+    public mutating func process(_ unread: [ThreadSummary], truncated: Bool = false) -> [NewMailEvent] {
+        defer {
+            // A thread read in between and unread again counts as new.
+            seen = Dictionary(unread.map { ($0.id, $0.messageCount) }, uniquingKeysWith: max)
+            floor = truncated ? unread.map(\.date).min() : nil
+            acknowledged = []
+        }
         guard let seen else { return [] }
-        let fresh = unread.filter { !seen.contains($0.id) }
+        let fresh = unread.filter { s in
+            if acknowledged.contains(s.id) { return false }
+            if let count = seen[s.id] { return s.messageCount > count }
+            return floor.map { s.date > $0 } ?? true
+        }
         if fresh.count > maxIndividual { return [.summary(count: fresh.count)] }
         return fresh.map { .single($0) }
     }
 
     /// Treats `id` as already seen, e.g. when the user marked it unread themselves.
     public mutating func acknowledge(_ id: String) {
-        seen?.insert(id)
+        acknowledged.insert(id)
     }
 }
 
@@ -57,8 +71,8 @@ public final class InboxMonitor {
     @ObservationIgnored private var recountTask: Task<Void, Never>?
 
     public func check(me: String? = nil) async -> [NewMailEvent] {
-        guard let summaries = await fetch(me: me) else { return [] }
-        return detector.process(summaries)
+        guard let (summaries, truncated) = await fetch(me: me) else { return [] }
+        return detector.process(summaries, truncated: truncated)
     }
 
     /// Reloads the unread list and count without deciding what is new.
@@ -83,14 +97,14 @@ public final class InboxMonitor {
         }
     }
 
-    private func fetch(me: String?) async -> [ThreadSummary]? {
+    private func fetch(me: String?) async -> (summaries: [ThreadSummary], truncated: Bool)? {
         do {
             let page = try await api.listThreads(query: "in:inbox is:unread", pageToken: nil, maxResults: limit)
             let summaries = try await self.summaries.summaries(for: page, me: me, api: api)
             let count = (try? await api.inboxUnreadCount()) ?? summaries.count
             unread = summaries
             unreadCount = count
-            return summaries
+            return (summaries, page.nextPageToken != nil)
         } catch {
             return nil
         }

@@ -37,6 +37,11 @@ import Testing
         #expect(ShortcutMap.command(for: "a", command: true, control: false, option: false) == .checkAll)
     }
 
+    @Test func commandASelectsTextInTheReadingPane() {
+        #expect(ShortcutMap().command(for: "a", command: true, control: false, option: false, selectingText: true) == nil)
+        #expect(ShortcutMap().command(for: "z", command: true, control: false, option: false, selectingText: true) == .undo)
+    }
+
     @Test func commandZIsUndo() {
         #expect(ShortcutMap.command(for: "z", command: true, control: false, option: false) == .undo)
     }

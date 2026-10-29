@@ -110,7 +110,8 @@ struct RootView: View {
             KeyboardMonitor.shared.install(app)
         }
         .onChange(of: app.phase) { _, phase in
-            guard phase == .ready else { return }
+            guard phase == .ready, !app.offeredDraftRestore else { return }
+            app.offeredDraftRestore = true
             leftoverDrafts = app.unsentDrafts.count
             askRestore = leftoverDrafts > 0
         }

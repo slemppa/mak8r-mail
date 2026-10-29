@@ -32,6 +32,13 @@ import Testing
         #expect(decide("about:srcdoc", click: false, mainFrame: false) == .allow)
     }
 
+    @Test func phoneLinksOpenExternallyOnlyOnClick() {
+        #expect(decide("tel:+358401234567", click: true) == .openInBrowser)
+        #expect(decide("sms:+358401234567", click: true) == .openInBrowser)
+        #expect(decide("tel:+358401234567", click: false) == .cancel)
+        #expect(decide("tel:+358401234567", click: false, mainFrame: false) == .cancel)
+    }
+
     @Test func otherSchemesAreCancelled() {
         #expect(decide("javascript:alert(1)", click: true) == .cancel)
         #expect(decide("file:///etc/passwd", click: true) == .cancel)

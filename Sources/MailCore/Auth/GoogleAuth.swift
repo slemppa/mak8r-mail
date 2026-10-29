@@ -173,7 +173,6 @@ public actor GoogleAuth: AccessTokenProvider {
                 ("grant_type", "refresh_token"),
                 ("refresh_token", current.refreshToken),
                 ("client_id", config.clientID),
-                ("client_secret", config.clientSecret),
             ])
             let set = TokenSet(accessToken: response.access_token,
                                refreshToken: response.refresh_token ?? current.refreshToken,
