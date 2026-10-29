@@ -44,6 +44,9 @@ targets:
         CFBundleDevelopmentRegion: fi
         GoogleClientID: $(GOOGLE_IOS_CLIENT_ID)
         ITSAppUsesNonExemptEncryption: false
+        # Mail images are often plain http; remote loads stay blocked by the CSP and content rules until allowed.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
         UILaunchScreen: {}
         UIBackgroundModes:
           - fetch

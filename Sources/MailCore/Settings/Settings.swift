@@ -22,7 +22,7 @@ public struct Signature: Codable, Identifiable, Hashable, Sendable {
 public struct AppSettings: Codable, Equatable, Sendable {
     public var undoSendSeconds = 10
     public var warnMissingAttachment = true
-    public var remoteImages = RemoteImagesPolicy.block
+    public var remoteImages = RemoteImagesPolicy.always
     public var markRead = MarkReadPolicy.immediately
     public var afterArchive = AfterArchive.next
     public var openFirstThread = false

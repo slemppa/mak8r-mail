@@ -18,7 +18,7 @@ import Testing
         let s = AppSettings()
         #expect(s.undoSendSeconds == 10)
         #expect(s.warnMissingAttachment)
-        #expect(s.remoteImages == .block)
+        #expect(s.remoteImages == .always)
         #expect(s.markRead == .immediately)
         #expect(s.afterArchive == .next)
         #expect(s.openFirstThread == false)
@@ -55,7 +55,7 @@ import Testing
         try Data(json.utf8).write(to: dir.appendingPathComponent("settings.json"))
         let store = makeStore()
         #expect(store.app.undoSendSeconds == 5)
-        #expect(store.app.remoteImages == .block)
+        #expect(store.app.remoteImages == .always)
         #expect(store.app.dockBadge == true)
     }
 
