@@ -72,7 +72,7 @@ struct ComposeView: View {
     @State private var bodySelection: TextSelection?
     @FocusState private var focus: Field?
 
-    private enum Field { case to, body }
+    private enum Field { case to, cc, bcc, body }
 
     private var draft: Draft {
         get { session.draft }
@@ -87,14 +87,14 @@ struct ComposeView: View {
             Hairline()
             VStack(spacing: 0) {
                 senderRow
-                field("Vastaanottaja", text: $session.draft.to)
-                    .focused($focus, equals: .to)
-                field("Kopio", text: $session.draft.cc, trailing: showBcc ? nil : AnyView(
+                recipients("Vastaanottaja", text: $session.draft.to, field: .to)
+                recipients("Kopio", text: $session.draft.cc, field: .cc, trailing: showBcc ? nil : AnyView(
                     Button("Piilokopio") { showBcc = true }.buttonStyle(.plain).font(Theme.meta).foregroundStyle(Theme.muted)
                 ))
-                if showBcc || !draft.bcc.isEmpty { field("Piilokopio", text: $session.draft.bcc) }
+                if showBcc || !draft.bcc.isEmpty { recipients("Piilokopio", text: $session.draft.bcc, field: .bcc) }
                 field("Aihe", text: $session.draft.subject)
             }
+            .zIndex(1) // suggestion lists open over the body
             TextEditor(text: $session.draft.body, selection: $bodySelection)
                 .font(Theme.body)
                 .scrollContentBackground(.hidden)
@@ -206,6 +206,12 @@ struct ComposeView: View {
         session.draft.account = email
         guard previous != email else { return }
         switchSignature(to: app.settings.account(email).signature(for: .new), from: previous)
+    }
+
+    private func recipients(_ label: String, text: Binding<String>, field: Field, trailing: AnyView? = nil) -> some View {
+        RecipientField(label: label, text: text, focus: $focus, field: field, suggest: { [app, session] in
+            app.recipientSuggestions(for: $0, account: session.draft.account)
+        }, trailing: trailing)
     }
 
     private func field(_ label: String, text: Binding<String>, trailing: AnyView? = nil) -> some View {

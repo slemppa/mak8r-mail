@@ -192,7 +192,9 @@ struct ComposeScreen: View {
     }
 
     private func field(_ label: String, text: Binding<String>, focused: Field, keyboard: UIKeyboardType) -> some View {
-        VStack(spacing: 0) {
+        let suggestions = keyboard == .emailAddress && focus == focused
+            ? app.recipientSuggestions(for: text.wrappedValue, account: session.draft.account) : []
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(label)
                     .foregroundStyle(Theme.muted)
@@ -207,6 +209,24 @@ struct ComposeScreen: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
             Hairline()
+            ForEach(suggestions, id: \.email) { address in
+                Button {
+                    text.wrappedValue = RecipientInput.complete(text.wrappedValue, with: address)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(address.displayName).font(Theme.body).foregroundStyle(Theme.text).lineLimit(1)
+                        if address.name?.isEmpty == false {
+                            Text(address.email).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.leading, 120)
+                    .padding(.trailing, 16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Hairline()
+            }
         }
     }
 

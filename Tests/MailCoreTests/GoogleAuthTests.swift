@@ -31,7 +31,7 @@ import Testing
         #expect(items["client_id"] == "cid")
         #expect(items["redirect_uri"] == "http://127.0.0.1:5555")
         #expect(items["response_type"] == "code")
-        #expect(items["scope"] == "https://www.googleapis.com/auth/gmail.modify")
+        #expect(items["scope"] == "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly")
         #expect(items["code_challenge"] == "ch")
         #expect(items["code_challenge_method"] == "S256")
         #expect(items["access_type"] == "offline")

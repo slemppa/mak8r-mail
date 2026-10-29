@@ -158,6 +158,7 @@ final class AppModel {
         }
         await session.store.start()
         _ = await session.monitor.check(me: session.email) // baseline: no notifications for mail already there
+        Task { await session.contacts.refresh() }
         if session.store.needsSignIn { markExpired(session.email) }
         updateDockBadge()
         // Launch argument for screenshots: `open "Mak8r Mail.app" --args -openFirstThread YES`
@@ -331,6 +332,7 @@ final class AppModel {
                 )
             }
             if session.store.needsSignIn { markExpired(session.email) }
+            Task { await session.contacts.refresh() } // at most every 30 minutes
         }
         updateDockBadge()
     }
@@ -512,6 +514,13 @@ final class AppModel {
         presentCompose(draft, restored: true)
     }
 
+    /// Recipient suggestions for what is typed in `field`, from the sending account's contacts.
+    func recipientSuggestions(for field: String, account: String?) -> [MailAddress] {
+        let email = account ?? accounts.active
+        guard let book = sessions.first(where: { $0.email == email })?.contacts else { return [] }
+        return book.suggestions(for: RecipientInput.query(in: field), excluding: RecipientInput.completeAddresses(in: field))
+    }
+
     private func session(for draft: Draft) -> AccountSession? {
         let email = draft.account ?? accounts.active
         return sessions.first { $0.email == email }
@@ -521,6 +530,7 @@ final class AppModel {
     private func deliver(_ draft: Draft) async throws {
         guard let session = session(for: draft) else { throw GmailError.offline }
         try await session.composer.send(draft, from: session.email)
+        session.contacts.noteSent(to: [draft.to, draft.cc, draft.bcc].flatMap(AddressParser.parseList))
         session.store.toast = "Viesti lähetetty"
         if draft.threadID != nil {
             Task { await session.store.refresh() }

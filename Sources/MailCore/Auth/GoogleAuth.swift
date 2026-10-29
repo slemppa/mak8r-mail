@@ -46,7 +46,13 @@ public protocol AccessTokenProvider: Sendable {
 }
 
 public actor GoogleAuth: AccessTokenProvider {
-    public static let scope = "https://www.googleapis.com/auth/gmail.modify"
+    /// Gmail, plus read-only contacts for recipient suggestions: saved contacts and the "other
+    /// contacts" Gmail keeps of people written to.
+    public static let scope = [
+        "https://www.googleapis.com/auth/gmail.modify",
+        "https://www.googleapis.com/auth/contacts.readonly",
+        "https://www.googleapis.com/auth/contacts.other.readonly",
+    ].joined(separator: " ")
     static let authEndpoint = URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!
     static let tokenEndpoint = URL(string: "https://oauth2.googleapis.com/token")!
 

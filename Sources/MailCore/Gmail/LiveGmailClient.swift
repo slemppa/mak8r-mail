@@ -98,7 +98,11 @@ public struct LiveGmailClient: GmailAPI {
     // MARK: - Plumbing
 
     private func request(_ path: String, _ items: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, contentType: String? = nil) -> URLRequest {
-        var c = URLComponents(url: Self.base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        request(url: Self.base.appendingPathComponent(path), items, method: method, body: body, contentType: contentType)
+    }
+
+    func request(url: URL, _ items: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, contentType: String? = nil) -> URLRequest {
+        var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         if !items.isEmpty { c.queryItems = items }
         var r = URLRequest(url: c.url!)
         r.httpMethod = method
@@ -108,7 +112,11 @@ public struct LiveGmailClient: GmailAPI {
     }
 
     private func get<T: Decodable>(_ type: T.Type, _ path: String, _ items: [URLQueryItem] = []) async throws -> T {
-        let data = try await perform(request(path, items))
+        try await get(type, request(path, items))
+    }
+
+    func get<T: Decodable>(_ type: T.Type, _ request: URLRequest) async throws -> T {
+        let data = try await perform(request)
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {

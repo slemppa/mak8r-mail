@@ -24,6 +24,8 @@ final class QuotaMeter: Sendable {
         case ("POST", "threads", 3): return ("threads.\(rest[2])", 10)
         case ("POST", "messages", _) where rest.last == "send": return ("messages.send", 100)
         case ("GET", "messages", _) where rest.contains("attachments"): return ("attachments.get", 5)
+        case ("GET", "messages", 1): return ("messages.list", 5)
+        case ("GET", "messages", 2): return ("messages.get", 5)
         case ("GET", "labels", _): return ("labels.get", 1)
         case ("GET", "settings", _): return ("settings.get", 1)
         default: return ("other", 5)
