@@ -16,11 +16,11 @@ struct AccountsSettingsPane: View {
                     HStack {
                         Text(email)
                         if email == app.accounts.active {
-                            Text("näkyvissä").font(.caption).foregroundStyle(.secondary)
+                            Text("näkyvissä").font(Theme.caption).foregroundStyle(.secondary)
                         }
                         if app.expired.contains(email) {
                             Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle")
-                                .font(.caption)
+                                .font(Theme.caption)
                                 .foregroundStyle(.orange)
                         }
                         Spacer()
@@ -79,7 +79,7 @@ private struct SignatureSection: View {
                 if let id = selection ?? settings.signatures.first?.id, settings.signatures.contains(where: { $0.id == id }) {
                     TextField("Nimi", text: signatureBinding(id, \.name))
                     TextEditor(text: signatureBinding(id, \.text))
-                        .font(.body)
+                        .font(Theme.body)
                         .frame(minHeight: 90)
                         .scrollContentBackground(.hidden)
                 }
@@ -108,7 +108,7 @@ private struct SignatureSection: View {
                     .disabled(importing)
             }
             if let importMessage {
-                Text(importMessage).font(.caption).foregroundStyle(.secondary)
+                Text(importMessage).font(Theme.caption).foregroundStyle(.secondary)
             }
             Picker("Uusiin viesteihin", selection: defaultBinding(\.defaultForNew)) {
                 Text("Ei allekirjoitusta").tag(Signature.ID?.none)

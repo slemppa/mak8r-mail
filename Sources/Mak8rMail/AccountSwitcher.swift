@@ -61,30 +61,30 @@ private struct AccountRow: View {
                     .frame(width: 26, height: 26)
                     .overlay(
                         Text(String(AccountName.display(email).prefix(1)))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(Mak8rBrand.sans(12, weight: .semibold))
                             .foregroundStyle(active ? .white : Theme.muted)
                     )
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(AccountName.display(email)).font(.system(size: 13, weight: .semibold))
+                    Text(AccountName.display(email)).font(Mak8rBrand.sans(13, weight: .semibold))
                     if expired {
                         Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
+                            .font(Mak8rBrand.sans(11))
                             .foregroundStyle(.orange)
                     } else {
-                        Text(email).font(.system(size: 11)).foregroundStyle(Theme.muted)
+                        Text(email).font(Mak8rBrand.sans(11)).foregroundStyle(Theme.muted)
                     }
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)
                 if unread > 0 {
                     Text(unread > 99 ? "99+" : "\(unread)")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(Mak8rBrand.sans(11, weight: .medium).monospacedDigit())
                         .foregroundStyle(Theme.muted)
                 }
                 if active {
                     Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
                 } else if let shortcut, hovering {
-                    Text(shortcut).font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Text(shortcut).font(Mak8rBrand.sans(11)).foregroundStyle(.tertiary)
                 }
             }
             .padding(.horizontal, 8)
@@ -110,7 +110,7 @@ private struct PopoverAction: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .frame(width: 30)
-                Text(title).font(.system(size: 13))
+                Text(title).font(Mak8rBrand.sans(13))
                 Spacer()
             }
             .padding(.horizontal, 8)

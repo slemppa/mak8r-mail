@@ -50,7 +50,7 @@ struct SidebarView: View {
                             naming = true
                         }
                         .buttonStyle(.link)
-                        .font(.callout)
+                        .font(Theme.meta)
                         .padding(.leading, 38)
                         .padding(.vertical, 2)
                     }
@@ -103,13 +103,13 @@ struct SidebarView: View {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(Theme.accent)
                         .frame(width: 24, height: 24)
-                        .overlay(Text(initial).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
+                        .overlay(Text(initial).font(Mak8rBrand.sans(12, weight: .semibold)).foregroundStyle(.white))
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
                             Text(displayName).font(Theme.emphasis).lineLimit(1)
                             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.muted)
                         }
-                        Text(app.me ?? "").font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(app.me ?? "").font(Mak8rBrand.sans(11)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -142,7 +142,7 @@ struct SidebarView: View {
                 }
                 .onExitCommand { searchFocused = false }
         }
-        .font(.system(size: 13))
+        .font(Mak8rBrand.sans(13))
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .foregroundStyle(Theme.muted)
@@ -152,7 +152,7 @@ struct SidebarView: View {
     private func sectionTitle(_ title: String, add: (() -> Void)? = nil) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(Mak8rBrand.sans(11, weight: .medium))
                 .foregroundStyle(Theme.muted)
             Spacer()
             if let add {
@@ -249,7 +249,7 @@ struct SidebarRow: View {
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(Mak8rBrand.sans(11, weight: .medium).monospacedDigit())
                         .foregroundStyle(selected ? Theme.accent : Theme.muted)
                 }
             }

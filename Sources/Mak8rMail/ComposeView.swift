@@ -268,8 +268,7 @@ struct ComposeView: View {
             } label: {
                 if sending { ProgressView().controlSize(.small) } else { Text("Lähetä") }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
+            .buttonStyle(.ink)
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(sending)
             .help("Lähetä (⌘↩)")
@@ -287,7 +286,7 @@ struct ComposeView: View {
             .keyboardShortcut("a", modifiers: [.command, .shift])
             .help("Lisää liite (⌘⇧A)")
             if let error {
-                Text(error).foregroundStyle(.red).font(.callout).lineLimit(2)
+                Text(error).foregroundStyle(Theme.danger).font(Theme.meta).lineLimit(2)
             }
             Spacer()
             Button("Hylkää") { app.composeDock.discard() }

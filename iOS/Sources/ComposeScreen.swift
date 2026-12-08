@@ -39,7 +39,7 @@ struct ComposeScreen: View {
                     if let error {
                         Text(error)
                             .font(Theme.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16)
                             .padding(.top, 8)

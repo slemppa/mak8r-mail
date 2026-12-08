@@ -9,11 +9,11 @@ struct LoginView: View {
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(.secondary)
             Text("Mak8r Mail")
-                .font(.largeTitle.weight(.semibold))
+                .font(Mak8rBrand.sans(28, weight: .semibold))
             switch app.phase {
             case .missingConfig:
                 Text("OAuth-tunnus puuttuu.")
-                    .font(.headline)
+                    .font(Theme.title)
                 Text("Lisää Google Cloudin iOS-asiakkaan client ID tiedostoon Config/Secrets.xcconfig avaimella GOOGLE_IOS_CLIENT_ID ja käännä uudelleen.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -27,15 +27,14 @@ struct LoginView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button("Kirjaudu Googlella") { app.signIn() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(.inkLarge)
                 if let error = app.signInError {
-                    Text(error).foregroundStyle(.red).multilineTextAlignment(.center)
+                    Text(error).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
                 }
                 let others = app.accounts.emails.filter { $0 != app.accounts.active && !app.expired.contains($0) }
                 if !others.isEmpty {
                     VStack(spacing: 6) {
-                        Text("tai vaihda tiliin").font(.caption).foregroundStyle(.secondary)
+                        Text("tai vaihda tiliin").font(Theme.caption).foregroundStyle(.secondary)
                         ForEach(others, id: \.self) { email in
                             Button(email) { app.switchAccount(email) }
                         }
@@ -46,5 +45,8 @@ struct LoginView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Mak8rLockup().padding(.bottom, 24)
+        }
     }
 }

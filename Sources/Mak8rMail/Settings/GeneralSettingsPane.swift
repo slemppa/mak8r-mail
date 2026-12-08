@@ -14,7 +14,7 @@ struct GeneralSettingsPane: View {
                 ))
                 Toggle("Näytä valikkorivillä", isOn: $settings.app.menuBarIcon)
                 Text("Sovellus jää valikkoriville, kun ikkuna suljetaan, ja ilmoittaa uusista viesteistä.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
             Section("Ilmoitukset") {
@@ -26,11 +26,14 @@ struct GeneralSettingsPane: View {
                 .disabled(!settings.app.notificationSound)
                 .onChange(of: settings.app.notificationSoundName) { _, name in Notifier.play(name) }
                 Text("Ilmoitukset voi kytkeä pois tileittäin Tilit-välilehdellä.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
                 LabeledContent("Versio", value: MailCoreInfo.version)
+            }
+            Section {
+                Mak8rLockup()
             }
         }
         .formStyle(.grouped)

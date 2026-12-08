@@ -26,13 +26,13 @@ struct ShortcutSettingsPane: View {
                             recording == command ? stopRecording() : startRecording(command)
                         } label: {
                             Text(recording == command ? "Paina näppäintä…" : map.key(for: command).map(ShortcutMap.label) ?? "—")
-                                .font(.system(.body, design: .monospaced))
+                                .font(Theme.mono)
                                 .frame(minWidth: 110)
                         }
                     }
                 }
                 if let rejected {
-                    Text(rejected).font(.caption).foregroundStyle(.red)
+                    Text(rejected).font(Theme.caption).foregroundStyle(Theme.danger)
                 }
             } footer: {
                 HStack {
@@ -47,7 +47,7 @@ struct ShortcutSettingsPane: View {
                 Text("Kiinteät: Enter avaa, Esc palaa listaan, nuolet liikkuvat, ⌘Z kumoaa.")
                 Text("⌘-pikanäppäimiä voi muuttaa kohdassa Järjestelmäasetukset → Näppäimistö → Pikanäppäimet → Ohjelmien pikanäppäimet.")
             }
-            .font(.caption)
+            .font(Theme.caption)
             .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)

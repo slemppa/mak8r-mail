@@ -44,7 +44,7 @@ private struct ViewsEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Näkymä on tallennettu Gmail-haku. Esim. `from:matti has:attachment` tai `label:työ is:unread`.")
-                .font(.callout)
+                .font(Theme.meta)
                 .foregroundStyle(.secondary)
             List(selection: $selection) {
                 ForEach($views) { $view in
@@ -53,7 +53,7 @@ private struct ViewsEditor: View {
                         TextField("Nimi", text: $view.name)
                             .frame(width: 140)
                         TextField("Gmail-haku", text: $view.query)
-                            .font(.system(.body, design: .monospaced))
+                            .font(Theme.mono)
                     }
                     .tag(view.id)
                 }

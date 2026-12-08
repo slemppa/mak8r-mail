@@ -6,10 +6,15 @@ struct Mak8rMailApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var app = AppModel()
 
+    init() {
+        Mak8rBrand.registerFonts()
+    }
+
     var body: some Scene {
         Window("Mak8r Mail", id: "main") {
             RootView()
                 .environment(app)
+                .font(Theme.body)
                 .onAppear { delegate.model = app }
         }
         .defaultSize(width: 1240, height: 780)
@@ -27,6 +32,7 @@ struct Mak8rMailApp: App {
         Settings {
             SettingsView()
                 .environment(app)
+                .font(Theme.body)
                 .tint(Theme.accent)
         }
     }

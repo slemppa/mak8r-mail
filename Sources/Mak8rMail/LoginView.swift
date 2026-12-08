@@ -9,11 +9,11 @@ struct LoginView: View {
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(.secondary)
             Text("Mak8r Mail")
-                .font(.largeTitle.weight(.semibold))
+                .font(Mak8rBrand.sans(28, weight: .semibold))
             switch app.phase {
             case .missingConfig:
                 Text("OAuth-tunnukset puuttuvat.")
-                    .font(.headline)
+                    .font(Theme.title)
                 Text("Kopioi Config/Secrets.example.xcconfig tiedostoksi Config/Secrets.xcconfig, täytä Google Cloudin Desktop app -tunnukset ja aja `make app` uudelleen.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -27,16 +27,15 @@ struct LoginView: View {
                 Text(app.accounts.emails.isEmpty ? "Rauhallinen sähköposti Gmail-tilillesi." : "Kirjaudu uudelleen tilille \(app.accounts.active ?? "").")
                     .foregroundStyle(.secondary)
                 Button("Kirjaudu Googlella") { app.signIn() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(.inkLarge)
                     .keyboardShortcut(.defaultAction)
                 if let error = app.signInError {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(Theme.danger)
                 }
                 let others = app.accounts.emails.filter { $0 != app.accounts.active && !app.expired.contains($0) }
                 if !others.isEmpty {
                     VStack(spacing: 6) {
-                        Text("tai vaihda tiliin").font(.caption).foregroundStyle(.secondary)
+                        Text("tai vaihda tiliin").font(Theme.caption).foregroundStyle(.secondary)
                         ForEach(others, id: \.self) { email in
                             Button(email) { app.switchAccount(email) }.buttonStyle(.link)
                         }
@@ -47,5 +46,8 @@ struct LoginView: View {
         }
         .padding(48)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Mak8rLockup().padding(.bottom, 24)
+        }
     }
 }

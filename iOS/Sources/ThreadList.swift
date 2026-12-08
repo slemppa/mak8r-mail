@@ -111,10 +111,10 @@ struct ThreadRowView: View {
                     }
                     Spacer(minLength: 4)
                     if thread.hasAttachments {
-                        Image(systemName: "paperclip").font(.caption).foregroundStyle(Theme.muted)
+                        Image(systemName: "paperclip").font(Theme.caption).foregroundStyle(Theme.muted)
                     }
                     if thread.isStarred {
-                        Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.accent)
+                        Image(systemName: "star.fill").font(Theme.caption).foregroundStyle(Theme.accent)
                     }
                     Text(RelativeDate.format(thread.date))
                         .font(Theme.meta.monospacedDigit())

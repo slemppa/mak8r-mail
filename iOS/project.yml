@@ -34,6 +34,14 @@ targets:
         group: Shared
       - path: ../Sources/Mak8rMail/RelativeDate.swift
         group: Shared
+      - path: ../Sources/Mak8rMail/Brand/Mak8rBrand.swift
+        group: Shared
+      # Geist ja Geist Mono; Mak8rBrand.registerFonts() rekisteröi ne käynnistyksessä.
+      - path: ../Resources/Fonts
+        buildPhase: resources
+        excludes:
+          - "*.md"
+          - "*.txt"
     dependencies:
       - package: Mak8rMail
         product: MailCore

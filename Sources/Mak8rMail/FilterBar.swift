@@ -58,15 +58,14 @@ struct FilterBar: View {
                 store.saveFilters()
             }
             .menuStyle(.button)
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
+            // A menu button cannot take a custom ButtonStyle; bordered keeps ink text readable in both modes.
+            .buttonStyle(.bordered)
+            .tint(Mak8rBrand.ink)
             .controlSize(.small)
             .fixedSize()
         } else {
             Button("Tallenna näkymäksi…", action: saveAsNew)
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
-                .controlSize(.small)
+                .buttonStyle(.ink)
         }
     }
 }

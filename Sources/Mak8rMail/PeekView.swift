@@ -55,7 +55,7 @@ struct PeekView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(Mak8rBrand.sans(16, weight: .semibold))
                         .textSelection(.enabled)
                     Spacer()
                     if !allowImages, thread.messages.contains(where: { $0.htmlBody != nil }) {

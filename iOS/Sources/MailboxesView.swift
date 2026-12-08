@@ -91,7 +91,7 @@ struct MailboxesView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(email).foregroundStyle(Theme.text)
                     if app.expired.contains(email) {
-                        Text("Kirjaudu uudelleen").font(Theme.meta).foregroundStyle(.red)
+                        Text("Kirjaudu uudelleen").font(Theme.meta).foregroundStyle(Theme.danger)
                     }
                 }
                 Spacer()

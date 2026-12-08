@@ -61,7 +61,7 @@ struct ThreadScreen: View {
         let allowImages = app.imagesAllowed(in: thread)
         return VStack(alignment: .leading, spacing: 0) {
             Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
-                .font(.title3.weight(.semibold))
+                .font(Mak8rBrand.sans(20, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .padding(.horizontal, 16)

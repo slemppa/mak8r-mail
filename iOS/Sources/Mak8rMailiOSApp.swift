@@ -8,10 +8,15 @@ struct Mak8rMailiOSApp: App {
     @State private var app = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        Mak8rBrand.registerFonts()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(app)
+                .font(Theme.body)
                 .tint(Theme.accent)
         }
         .onChange(of: scenePhase) { _, phase in

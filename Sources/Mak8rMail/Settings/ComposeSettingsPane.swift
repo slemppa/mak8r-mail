@@ -14,18 +14,18 @@ struct ComposeSettingsPane: View {
                     }
                 }
                 Text("Lähetetyn viestin voi perua näin monen sekunnin ajan.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Varoita, jos liite puuttuu", isOn: $settings.app.warnMissingAttachment)
                 Text("Kysyy ennen lähetystä, jos viestissä mainitaan liite mutta liitettä ei ole.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
                 Text("Allekirjoitukset asetetaan tileittäin Tilit-välilehdellä.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
         }

@@ -18,6 +18,7 @@ app:
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp "$$(swift build -c release --show-bin-path)/Mak8rMail" "$(APP)/Contents/MacOS/Mak8rMail"
 	cp Resources/Icon/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
+	cp Resources/Fonts/*.ttf "$(APP)/Contents/Resources/"
 	sed -e 's|__CLIENT_ID__|$(CLIENT_ID)|' -e 's|__CLIENT_SECRET__|$(CLIENT_SECRET)|' \
 		Resources/Info.plist.template > "$(APP)/Contents/Info.plist"
 	plutil -lint "$(APP)/Contents/Info.plist"

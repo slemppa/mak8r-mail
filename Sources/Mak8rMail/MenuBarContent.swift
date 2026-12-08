@@ -11,7 +11,7 @@ struct MenuBarContent: View {
             let many = app.sessions.count > 1
             ForEach(app.sessions) { session in
                 let monitor = session.monitor
-                if many { Text(session.email).font(.headline) }
+                if many { Text(session.email).font(Theme.title) }
                 if monitor.unread.isEmpty {
                     Text("Ei lukemattomia viestejä")
                 } else {

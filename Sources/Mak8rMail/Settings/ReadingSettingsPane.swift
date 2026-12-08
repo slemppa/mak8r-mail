@@ -14,13 +14,13 @@ struct ReadingSettingsPane: View {
                     Text("Näytä aina").tag(RemoteImagesPolicy.always)
                 }
                 Text("Etäkuvilla lähettäjä voi nähdä, milloin avasit viestin.")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
                 if settings.app.remoteImages == .allowFromSenders, let me = app.me {
                     let trusted = settings.account(me).trustedImageSenders
                     if trusted.isEmpty {
                         Text("Ei luotettuja lähettäjiä. Lisää lähettäjä viestin \"Salli aina lähettäjältä\" -painikkeella.")
-                            .font(.caption)
+                            .font(Theme.caption)
                             .foregroundStyle(.secondary)
                     }
                     ForEach(trusted, id: \.self) { sender in

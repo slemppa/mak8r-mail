@@ -65,6 +65,10 @@ struct SettingsScreen: View {
                     NavigationLink("Näkymät") { ViewsEditorScreen(store: store) }
                 }
             }
+            Section {
+                Mak8rLockup()
+                    .listRowBackground(Color.clear)
+            }
         }
         .navigationTitle("Asetukset")
         .navigationBarTitleDisplayMode(.inline)
@@ -239,9 +243,9 @@ private struct ViewsEditorScreen: View {
                 ForEach($views) { $view in
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Nimi", text: $view.name)
-                            .font(.body.weight(.medium))
+                            .font(Theme.emphasis)
                         TextField("Gmail-haku", text: $view.query)
-                            .font(.system(.callout, design: .monospaced))
+                            .font(Theme.mono)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .foregroundStyle(.secondary)
