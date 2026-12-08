@@ -74,7 +74,7 @@ public enum ThreadHTML {
         let listed = m.attachments.filter { !embedded.contains($0.id) }
         let attachments = listed.isEmpty ? "" : "<ul class=\"attachments\">" + listed.map { a in
             let path = "\(pathComponent(a.messageID))/\(pathComponent(a.partID))"
-            return "<li><span class=\"clip\">📎</span> <span class=\"name\">\(HTMLText.escape(a.filename))</span> <span class=\"size\">\(formatSize(a.size))</span> "
+            return "<li><svg class=\"clip\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5 5a4.2 4.2 0 0 0 6 6l4.2-4.2\"/></svg><span class=\"name\">\(HTMLText.escape(a.filename))</span> <span class=\"size\">\(formatSize(a.size))</span> "
                 + "<a href=\"\(attachmentScheme)://preview/\(path)\">Esikatsele</a> · <a href=\"\(attachmentScheme)://save/\(path)\">Tallenna</a></li>"
         }.joined() + "</ul>"
 
@@ -134,26 +134,32 @@ public enum ThreadHTML {
     }
 
     static let css = """
-    :root { color-scheme: light dark; --fg: #1F1F1F; --muted: #8C8C8C; --line: #EDEDEB; --bg: #FFFFFF; --link: #9A5145; --chip: #EBEBE9; }
-    @media (prefers-color-scheme: dark) { :root { --fg: #E6E6E6; --muted: #7D7D7D; --line: #242426; --bg: #0F0F10; --link: #C46A5A; --chip: #232325; } }
-    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13.5px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; }
+    :root { color-scheme: light dark; --fg: #0A0A0A; --muted: #5F6368; --line: #E4E4E2; --bg: #FFFFFF; --link: #995146; --chip: #F5F5F4; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #F2F2F0; --muted: #9A9A96; --line: #242426; --bg: #0F0F10; --link: #C46A5A; --chip: #1B1B1D; } }
+    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
     body { padding: 4px 24px 40px; }
-    a { color: var(--link); }
-    details.msg { border-bottom: 1px solid var(--line); padding: 14px 0; }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
+    details.msg { border-bottom: 1px solid var(--line); padding: 16px 0; }
     details.msg:last-child { border-bottom: none; }
-    summary { list-style: none; cursor: default; }
+    summary { list-style: none; cursor: default; border-radius: 6px; }
+    summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
     summary::-webkit-details-marker { display: none; }
-    .avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 600; margin-right: 10px; vertical-align: middle; }
+    .avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 600; margin-right: 12px; vertical-align: middle; }
     .from { font-weight: 500; }
     .addr { color: var(--muted); font-size: 12px; }
     .date { float: right; color: var(--muted); font-size: 12px; }
-    .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 2px 0 0 36px; }
+    .snippet { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 4px 0 0 36px; }
     details[open] .snippet { display: none; }
     .meta { color: var(--muted); font-size: 12px; margin: 0 0 16px 36px; }
     .text { white-space: pre-wrap; word-wrap: break-word; }
     iframe.html { width: 100%; border: 0; min-height: 60px; background: #fff; border-radius: 6px; display: block; }
-    ul.attachments { list-style: none; padding: 0; margin: 14px 0 0; font-size: 13px; }
-    ul.attachments li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
-    .size { color: var(--muted); margin-right: 8px; }
+    ul.attachments { list-style: none; padding: 0; margin: 16px 0 0 36px; font-size: 13px; }
+    ul.attachments li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+    ul.attachments li:first-child { border-top: none; padding-top: 0; }
+    .clip { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; }
+    .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .size { color: var(--muted); font-variant-numeric: tabular-nums; }
     """
 }
