@@ -81,6 +81,14 @@ public enum Mak8rBrand {
         public static let s10: CGFloat = 128
     }
 
+    /// Jouset (apple-design): oletus ilman ylilyöntiä, vauhdillinen vain heilautuksen jälkeen.
+    public enum Motion {
+        public static let spring = Animation.spring(response: 0.35, dampingFraction: 1)
+        public static let springMomentum = Animation.spring(response: 0.35, dampingFraction: 0.8)
+        public static let springSheet = Animation.spring(response: 0.3, dampingFraction: 0.86)
+        public static let pressScale: CGFloat = 0.97
+    }
+
     /// Geist, jos fontti on rekisteröity; muuten järjestelmäfontti samalla koolla.
     public static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         let name: String
