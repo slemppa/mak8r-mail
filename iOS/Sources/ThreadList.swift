@@ -24,10 +24,11 @@ struct ThreadList: View {
         }
         .listStyle(.plain)
         .refreshable { await app.refreshNow() }
+        .sensoryFeedback(.selection, trigger: store.checkedIDs)
         .overlay {
             if store.threads.isEmpty {
                 if store.isLoading {
-                    ProgressView()
+                    ThreadListPlaceholder()
                 } else {
                     ContentUnavailableView("Ei viestejä", systemImage: "tray")
                 }
@@ -46,8 +47,9 @@ struct ThreadList: View {
         } label: {
             ThreadRowView(thread: thread, selecting: selecting, checked: checked)
         }
-        .buttonStyle(.plain)
+        // The default list style highlights the row on touch-down, like Mail; .plain gave no press feedback.
         .listRowBackground(checked ? Theme.checked : Theme.background)
+        .accessibilityAddTraits(checked ? .isSelected : [])
         .swipeActions(edge: .trailing) {
             Button {
                 act(on: thread) { await store.archive() }
@@ -98,10 +100,10 @@ struct ThreadRowView: View {
     var checked = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             leading
-                .padding(.top, 5)
-            VStack(alignment: .leading, spacing: 3) {
+                .padding(.top, 6)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Text(thread.sender)
                         .font(thread.isUnread ? Theme.emphasis.weight(.semibold) : Theme.body)
@@ -150,5 +152,28 @@ struct ThreadRowView: View {
                 .frame(width: 8, height: 8)
                 .frame(width: 10)
         }
+    }
+}
+
+/// Loading state shaped like the list it becomes, instead of a lone spinner.
+private struct ThreadListPlaceholder: View {
+    private static let rows = (0..<8).map { i in
+        ThreadSummary(
+            id: "placeholder-\(i)", subject: "Aiheen paikka viestille", sender: "Lähettäjän nimi",
+            snippet: "Esikatselun ensimmäinen rivi ja vähän toista", date: .now, labelIDs: [],
+            hasAttachments: false, messageCount: 1
+        )
+    }
+
+    var body: some View {
+        List(Self.rows) { thread in
+            ThreadRowView(thread: thread)
+                .listRowBackground(Theme.background)
+        }
+        .listStyle(.plain)
+        .redacted(reason: .placeholder)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ladataan viestejä")
     }
 }

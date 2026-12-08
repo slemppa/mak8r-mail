@@ -41,7 +41,8 @@ struct ThreadScreen: View {
                 Button { Task { await store.toggleStar() } } label: {
                     Image(systemName: store.selectedSummary?.isStarred == true ? "star.fill" : "star")
                 }
-                .accessibilityLabel("Tähti")
+                .accessibilityLabel(store.selectedSummary?.isStarred == true ? "Poista tähti" : "Tähti")
+                .sensoryFeedback(.impact(weight: .light), trigger: store.selectedSummary?.isStarred)
                 Spacer()
                 Menu {
                     Button { app.openCompose(.reply) } label: { Label("Vastaa", systemImage: "arrowshape.turn.up.left") }
@@ -62,12 +63,14 @@ struct ThreadScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(thread.subject.isEmpty ? "(ei aihetta)" : thread.subject)
                 .font(Mak8rBrand.sans(20, weight: .semibold))
+                .tracking(20 * -0.015)
                 .foregroundStyle(Theme.text)
+                .accessibilityAddTraits(.isHeader)
                 .textSelection(.enabled)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             if !allowImages, thread.messages.contains(where: { $0.htmlBody != nil }) {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     Button("Näytä kuvat") { app.remoteContentAllowed.insert(thread.id) }
                     if app.settings.app.remoteImages == .allowFromSenders, let sender = app.imageSender(of: thread) {
                         Button("Salli aina lähettäjältä") { app.trustImages(from: sender) }
@@ -76,7 +79,7 @@ struct ThreadScreen: View {
                 .font(Theme.meta)
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 16)
-                .padding(.top, 6)
+                .padding(.top, 8)
             }
             ThreadWebView(
                 html: ThreadHTML.document(for: thread, me: store.me, allowRemoteContent: allowImages, openMessageIDs: store.openUnreadIDs),

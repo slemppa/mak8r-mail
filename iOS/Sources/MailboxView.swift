@@ -49,6 +49,7 @@ private struct MailboxStack: View {
     @State private var query = ""
     @State private var showMailboxes = false
     @State private var selecting = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -77,13 +78,18 @@ private struct MailboxStack: View {
                     .padding(.vertical, 6)
                     .background(.regularMaterial, in: Capsule())
                     .padding(.top, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(Theme.slide(.top, reduceMotion: reduceMotion))
             }
         }
         .overlay(alignment: .bottom) { banners }
-        .animation(.easeOut(duration: 0.2), value: app.pendingSends.items.map(\.id))
-        .animation(.easeOut(duration: 0.2), value: store.toast)
-        .animation(.easeOut(duration: 0.2), value: store.isOffline)
+        .animation(bannerMotion, value: app.pendingSends.items.map(\.id))
+        .animation(bannerMotion, value: store.toast)
+        .animation(bannerMotion, value: store.isOffline)
+        // A message leaving the composer for the send queue is the moment worth feeling.
+        .sensoryFeedback(.success, trigger: app.pendingSends.items.count) { old, new in new > old }
+        .onChange(of: store.toast) { _, toast in
+            if let toast { AccessibilityNotification.Announcement(toast).post() }
+        }
         .task(id: store.toast) {
             guard store.toast != nil else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -95,6 +101,11 @@ private struct MailboxStack: View {
         .onChange(of: selecting) { _, on in
             if !on { store.clearChecked() }
         }
+    }
+
+    /// Banners arrive on the brand spring; under Reduce Motion they only fade.
+    private var bannerMotion: Animation {
+        reduceMotion ? .easeOut(duration: 0.14) : Mak8rBrand.Motion.spring
     }
 
     /// The thread screen is pushed while the store has a thread open; going back closes it.
@@ -173,18 +184,18 @@ private struct MailboxStack: View {
                 }
                 .font(Theme.body)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
                 .background(.regularMaterial, in: Capsule())
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(Theme.slide(.bottom, reduceMotion: reduceMotion))
             }
             if let toast = store.toast {
                 Text(toast)
                     .font(Theme.body)
                     .foregroundStyle(Theme.background)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 12)
                     .background(Theme.text, in: Capsule())
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Theme.slide(.bottom, reduceMotion: reduceMotion))
             }
         }
         .padding(.bottom, 64)

@@ -17,7 +17,7 @@ struct SettingsScreen: View {
                             Text(email)
                             if app.expired.contains(email) {
                                 Spacer()
-                                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                                Image(systemName: "exclamationmark.triangle").foregroundStyle(Mak8rBrand.warning)
                             }
                         }
                     }
@@ -248,7 +248,7 @@ private struct ViewsEditorScreen: View {
                             .font(Theme.mono)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                     .padding(.vertical, 2)
                 }

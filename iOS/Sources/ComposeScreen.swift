@@ -75,6 +75,7 @@ struct ComposeScreen: View {
             focus = draft.to.isEmpty ? .to : .body
             if let failed = app.sendErrors.removeValue(forKey: draft.id) { error = failed }
         }
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .task(id: session.autosaveKey) {
             // Autosave two seconds after the last edit.
             try? await Task.sleep(for: .seconds(2))
@@ -241,13 +242,17 @@ struct ComposeScreen: View {
                             draft.attachments.removeAll { $0.id == attachment.id }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
+                                .frame(width: 32, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityLabel("Poista liite \(attachment.filename)")
                     }
                     .font(Theme.meta)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.leading, 12)
+                    .padding(.trailing, 4)
+                    .frame(height: 36)
                     .background(Theme.selected, in: RoundedRectangle(cornerRadius: Theme.radius))
                 }
             }

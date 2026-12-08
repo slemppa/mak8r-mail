@@ -115,6 +115,7 @@ struct MailboxesView: View {
                 Label(view.name, systemImage: view.icon ?? "line.3.horizontal.decrease")
                     .foregroundStyle(Theme.text)
                     .fontWeight(selected ? .semibold : .regular)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 Spacer()
                 if let count, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
