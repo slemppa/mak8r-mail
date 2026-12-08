@@ -11,9 +11,9 @@ struct FilterBar: View {
     @State private var newViewName = ""
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(store.draftFilters) { filter in
                         FilterChip(filter: filter, store: store, isOpen: Binding(
                             get: { openID == filter.id },
@@ -26,15 +26,15 @@ struct FilterBar: View {
             }
             if store.filtersChanged {
                 Button("Palauta") { Task { await store.resetFilters() } }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .font(Theme.meta)
                     .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 4)
                 saveMenu
             }
         }
         .padding(.leading, 24)
-        .padding(.trailing, 14)
+        .padding(.trailing, 12)
         .frame(height: 34)
         .alert("Tallenna uutena näkymänä", isPresented: $naming) {
             TextField("Nimi", text: $newViewName)
@@ -146,8 +146,9 @@ struct FilterChip: View {
             .background(hovering ? Theme.selected : Theme.checked, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .onHover { hovering = $0 }
+        .accessibilityHint("Muokkaa suodatinta")
         .contextMenu {
             Button("Poista suodatin") { Task { await store.removeFilter(filter.id) } }
         }
@@ -194,7 +195,7 @@ private struct FilterEditor: View {
             } label: {
                 Label("Poista suodatin", systemImage: "trash")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .font(Theme.meta)
             .foregroundStyle(Theme.muted)
         }

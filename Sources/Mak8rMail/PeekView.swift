@@ -48,7 +48,14 @@ struct PeekView: View {
         // While an uncached thread loads, the previous one stays (dimmed) so the web view and its
         // focus survive; a spinner replacing it would tear the WKWebView down.
         if store.openThread == nil, !store.isOpeningThread {
-            ContentUnavailableView("Viestin avaaminen epäonnistui", systemImage: "exclamationmark.triangle")
+            ContentUnavailableView {
+                Label("Viestin avaaminen epäonnistui", systemImage: "exclamationmark.triangle")
+            } actions: {
+                if let id = store.selectedThreadID {
+                    Button("Yritä uudelleen") { Task { await store.select(threadID: id) } }
+                        .buttonStyle(.ink)
+                }
+            }
         } else if let thread = store.openThread ?? rendered.thread {
             let loading = store.openThread == nil
             let allowImages = app.imagesAllowed(in: thread)
@@ -60,20 +67,20 @@ struct PeekView: View {
                     Spacer()
                     if !allowImages, thread.messages.contains(where: { $0.htmlBody != nil }) {
                         Button("Näytä kuvat") { app.remoteContentAllowed.insert(thread.id) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                             .font(Theme.meta)
                             .foregroundStyle(Theme.accent)
                         if app.settings.app.remoteImages == .allowFromSenders, let sender = app.imageSender(of: thread) {
                             Button("Salli aina lähettäjältä \(sender)") { app.trustImages(from: sender) }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
                                 .font(Theme.meta)
                                 .foregroundStyle(Theme.accent)
                         }
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
                 ThreadWebView(
                     html: rendered.document(for: thread, me: store.me, allowRemoteContent: allowImages, unreadAtOpen: store.openUnreadIDs),
                     allowRemoteContent: allowImages,

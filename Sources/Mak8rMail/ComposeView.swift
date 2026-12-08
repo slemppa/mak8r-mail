@@ -97,7 +97,7 @@ struct ComposeView: View {
                 senderRow
                 recipients("Vastaanottaja", text: $session.draft.to, field: .to)
                 recipients("Kopio", text: $session.draft.cc, field: .cc, trailing: showBcc ? nil : AnyView(
-                    Button("Piilokopio") { showBcc = true }.buttonStyle(.plain).font(Theme.meta).foregroundStyle(Theme.muted)
+                    Button("Piilokopio") { showBcc = true }.buttonStyle(.pressable).font(Theme.meta).foregroundStyle(Theme.muted)
                 ))
                 if showBcc || !draft.bcc.isEmpty { recipients("Piilokopio", text: $session.draft.bcc, field: .bcc) }
                 field("Aihe", text: $session.draft.subject)
@@ -299,7 +299,7 @@ struct ComposeView: View {
             }
             Spacer()
             Button("Hylkää") { app.composeDock.discard() }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .font(Theme.meta)
                 .foregroundStyle(Theme.muted)
         }

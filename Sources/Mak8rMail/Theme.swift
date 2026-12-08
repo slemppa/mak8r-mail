@@ -85,6 +85,17 @@ extension ButtonStyle where Self == QuietButtonStyle {
     static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
 
+/// Text and chip buttons: dim the instant they are pressed, unlike `.plain`, which gives nothing.
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+extension ButtonStyle where Self == PressableButtonStyle {
+    static var pressable: PressableButtonStyle { PressableButtonStyle() }
+}
+
 /// Thin 1 px rule in the theme's line colour.
 struct Hairline: View {
     var vertical = false

@@ -115,7 +115,7 @@ struct SidebarView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .help("Vaihda tiliä")
             .accessibilityLabel("\(displayName), vaihda tiliä")
             .popover(isPresented: $showAccounts, arrowEdge: .bottom) {

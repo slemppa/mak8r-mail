@@ -112,7 +112,7 @@ struct ThreadListView: View {
             .overlay {
                 if store.threads.isEmpty {
                     if store.isLoading {
-                        ProgressView()
+                        ThreadListPlaceholder()
                     } else {
                         if let query = store.searchQuery {
                             ContentUnavailableView("Ei hakutuloksia", systemImage: "magnifyingglass", description: Text("Haulla ”\(query)” ei löytynyt viestejä."))
@@ -240,5 +240,28 @@ struct IconButton: View {
     /// "Arkistoi (e)" → "Arkistoi": the shortcut belongs in the tooltip, not in what VoiceOver reads.
     static func label(_ help: String) -> String {
         help.split(separator: " (").first.map(String.init) ?? help
+    }
+}
+
+/// Loading state shaped like the list it becomes, instead of a lone spinner.
+private struct ThreadListPlaceholder: View {
+    private static let rows = (0..<10).map { i in
+        ThreadSummary(
+            id: "placeholder-\(i)", subject: "Aiheen paikka viestille, joka on pitkä", sender: "Lähettäjän nimi",
+            snippet: "", date: .now, labelIDs: [], hasAttachments: false, messageCount: 1
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.rows) { ThreadRow(thread: $0, selected: false) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 30)
+        .redacted(reason: .placeholder)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ladataan viestejä")
     }
 }

@@ -49,7 +49,7 @@ struct MainView: View {
                         ProgressView().controlSize(.small)
                         Text("Lähetetään…")
                         Button("Peru") { app.undoSend(item.id) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                             .foregroundStyle(Theme.accent)
                     }
                     .font(Theme.body)
