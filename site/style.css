@@ -31,14 +31,14 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 .narrow { max-width: 640px; }
 
 /* Header */
-.top { display: flex; align-items: center; justify-content: space-between; padding: 28px 0; }
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: 28px; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; text-decoration: none; letter-spacing: -0.015em; }
 .brand img { width: 34px; height: 34px; }
 .top nav a { color: var(--olive); font-weight: 500; font-size: 15px; text-decoration: none; }
 .top nav a:hover { color: var(--ink); text-decoration: none; }
 
 /* Hero */
-.hero { padding: 56px 0 40px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 40px; }
+.hero { padding-block: 56px 40px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 40px; }
 .hero-icon { width: 260px; height: 260px; margin-right: 24px; filter: drop-shadow(0 24px 30px rgba(40, 30, 25, 0.18)); }
 .hero h1 {
   color: var(--ink);
@@ -61,7 +61,7 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 .cta .ask { font-size: 15px; color: var(--muted); }
 
 /* Demo window */
-.demo { padding: 36px 0 18px; }
+.demo { padding-block: 36px 18px; }
 .window {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -120,23 +120,23 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 }
 
 /* Features */
-.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; padding: 72px 0 24px; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; padding-block: 72px 24px; }
 .feature { border-top: 1px solid var(--line); padding: 22px 0 30px; }
 .feature h2 { color: var(--ink); font-size: var(--mk-text-title3); font-weight: 600; letter-spacing: var(--mk-tracking-title3); margin: 0 0 8px; }
 .feature p { margin: 0; max-width: 32em; }
 
 /* Keys */
-.keys { padding: 40px 0 16px; }
+.keys { padding-block: 40px 16px; }
 .keys h2, .privacy h2 { color: var(--ink); font-size: var(--mk-text-title2); font-weight: 600; letter-spacing: var(--mk-tracking-title2); margin: 0 0 20px; }
 .keys ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px 24px; }
 .keys li { display: flex; align-items: center; gap: 12px; }
 
 /* Privacy */
-.privacy { padding: 64px 0 24px; }
+.privacy { padding-block: 64px 24px; }
 .privacy p { max-width: 36em; }
 
 /* Footer */
-.foot { border-top: 1px solid var(--line); margin-top: 64px; padding: 26px 0 48px; display: flex; gap: 24px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.foot { border-top: 1px solid var(--line); margin-top: 64px; padding-block: 26px 48px; display: flex; gap: 24px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
 .foot a { color: var(--muted); }
 .foot .lockup { display: inline-flex; align-items: baseline; gap: 8px; color: var(--ink); font-weight: 600; font-size: 15px; }
 .foot .lockup small { color: var(--muted); font-size: 12px; font-weight: 500; }
@@ -144,7 +144,7 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 .foot .legal { flex-basis: 100%; }
 
 /* Privacy policy page (privacy.html) */
-.doc { padding: 24px 0 40px; }
+.doc { padding-block: 24px 40px; }
 .doc h1 { color: var(--ink); font-size: clamp(32px, 5vw, 44px); font-weight: 600; letter-spacing: var(--mk-tracking-title1); line-height: 1.1; margin: 24px 0 10px; }
 .doc h2 { color: var(--ink); font-size: var(--mk-text-title3); font-weight: 600; margin: 34px 0 8px; }
 .doc .muted { color: var(--muted); }
