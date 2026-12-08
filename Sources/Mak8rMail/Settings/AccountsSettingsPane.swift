@@ -21,7 +21,7 @@ struct AccountsSettingsPane: View {
                         if app.expired.contains(email) {
                             Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle")
                                 .font(Theme.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Mak8rBrand.warning)
                         }
                         Spacer()
                         Button("Poista", role: .destructive) { Task { await app.removeAccount(email) } }

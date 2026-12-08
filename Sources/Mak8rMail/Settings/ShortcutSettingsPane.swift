@@ -19,7 +19,7 @@ struct ShortcutSettingsPane: View {
                         Spacer()
                         if map.key(for: command) == nil, recording != command {
                             Image(systemName: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Mak8rBrand.warning)
                                 .help("Komennolla ei ole pikanäppäintä")
                         }
                         Button {

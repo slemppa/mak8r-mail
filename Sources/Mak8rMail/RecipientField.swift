@@ -54,7 +54,7 @@ struct RecipientField<F: Hashable>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(index == list.selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(index == list.selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.sm))
                 .contentShape(Rectangle())
                 .onHover { if $0 { list.selected = index } }
                 .onTapGesture { pick(address) }
@@ -62,9 +62,9 @@ struct RecipientField<F: Hashable>: View {
         }
         .padding(4)
         .frame(width: 320)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md).stroke(Theme.line))
+        .popShadow()
     }
 
     private func update() {

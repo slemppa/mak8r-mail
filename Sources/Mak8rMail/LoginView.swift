@@ -4,28 +4,31 @@ struct LoginView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             Image(systemName: "envelope")
                 .font(.system(size: 44, weight: .light))
-                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                .foregroundStyle(Theme.muted)
             Text("Mak8r Mail")
                 .font(Mak8rBrand.sans(28, weight: .semibold))
+                .tracking(28 * -0.025)
+                .accessibilityAddTraits(.isHeader)
             switch app.phase {
             case .missingConfig:
                 Text("OAuth-tunnukset puuttuvat.")
                     .font(Theme.title)
                 Text("Kopioi Config/Secrets.example.xcconfig tiedostoksi Config/Secrets.xcconfig, täytä Google Cloudin Desktop app -tunnukset ja aja `make app` uudelleen.")
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .frame(maxWidth: 420)
             case .signingIn:
                 ProgressView()
                 Text("Viimeistele kirjautuminen selaimessa.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 Button("Peruuta") { app.cancelSignIn() }
             default:
                 Text(app.accounts.emails.isEmpty ? "Rauhallinen sähköposti Gmail-tilillesi." : "Kirjaudu uudelleen tilille \(app.accounts.active ?? "").")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 Button("Kirjaudu Googlella") { app.signIn() }
                     .buttonStyle(.inkLarge)
                     .keyboardShortcut(.defaultAction)
@@ -35,7 +38,7 @@ struct LoginView: View {
                 let others = app.accounts.emails.filter { $0 != app.accounts.active && !app.expired.contains($0) }
                 if !others.isEmpty {
                     VStack(spacing: 6) {
-                        Text("tai vaihda tiliin").font(Theme.caption).foregroundStyle(.secondary)
+                        Text("tai vaihda tiliin").font(Theme.caption).foregroundStyle(Theme.muted)
                         ForEach(others, id: \.self) { email in
                             Button(email) { app.switchAccount(email) }.buttonStyle(.link)
                         }

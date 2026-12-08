@@ -56,20 +56,20 @@ private struct AccountRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(active ? Theme.accent : Theme.selected)
+                RoundedRectangle(cornerRadius: Mak8rBrand.Radius.sm)
+                    .fill(active ? Theme.checked : Theme.selected)
                     .frame(width: 26, height: 26)
                     .overlay(
                         Text(String(AccountName.display(email).prefix(1)))
                             .font(Mak8rBrand.sans(12, weight: .semibold))
-                            .foregroundStyle(active ? .white : Theme.muted)
+                            .foregroundStyle(active ? Theme.accent : Theme.muted)
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(AccountName.display(email)).font(Mak8rBrand.sans(13, weight: .semibold))
                     if expired {
                         Label("Kirjaudu uudelleen", systemImage: "exclamationmark.triangle.fill")
                             .font(Mak8rBrand.sans(11))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Mak8rBrand.warning)
                     } else {
                         Text(email).font(Mak8rBrand.sans(11)).foregroundStyle(Theme.muted)
                     }
@@ -78,7 +78,7 @@ private struct AccountRow: View {
                 Spacer(minLength: 6)
                 if unread > 0 {
                     Text(unread > 99 ? "99+" : "\(unread)")
-                        .font(Mak8rBrand.sans(11, weight: .medium).monospacedDigit())
+                        .font(Mak8rBrand.mono(11, weight: .medium))
                         .foregroundStyle(Theme.muted)
                 }
                 if active {
@@ -90,9 +90,8 @@ private struct AccountRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.quiet)
         .onHover { hovering = $0 }
     }
 }
@@ -101,7 +100,6 @@ private struct PopoverAction: View {
     let symbol: String
     let title: String
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -116,9 +114,7 @@ private struct PopoverAction: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(.quiet)
     }
 }

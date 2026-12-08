@@ -19,8 +19,9 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             account
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.top, 4)
                 .padding(.bottom, 8)
             search
                 .padding(.horizontal, 8)
@@ -100,10 +101,10 @@ struct SidebarView: View {
                 showAccounts.toggle()
             } label: {
                 HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Theme.accent)
+                    RoundedRectangle(cornerRadius: Mak8rBrand.Radius.sm)
+                        .fill(Theme.checked)
                         .frame(width: 24, height: 24)
-                        .overlay(Text(initial).font(Mak8rBrand.sans(12, weight: .semibold)).foregroundStyle(.white))
+                        .overlay(Text(initial).font(Mak8rBrand.sans(12, weight: .semibold)).foregroundStyle(Theme.accent))
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
                             Text(displayName).font(Theme.emphasis).lineLimit(1)
@@ -116,6 +117,7 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .help("Vaihda tiliä")
+            .accessibilityLabel("\(displayName), vaihda tiliä")
             .popover(isPresented: $showAccounts, arrowEdge: .bottom) {
                 AccountSwitcher(isPresented: $showAccounts)
             }
@@ -124,9 +126,12 @@ struct SidebarView: View {
                 app.openCompose(.new)
             } label: {
                 Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .light)).foregroundStyle(Theme.muted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             .help("Uusi viesti (c)")
+            .accessibilityLabel("Uusi viesti")
         }
     }
 
@@ -151,25 +156,29 @@ struct SidebarView: View {
 
     private func sectionTitle(_ title: String, add: (() -> Void)? = nil) -> some View {
         HStack {
-            Text(title)
-                .font(Mak8rBrand.sans(11, weight: .medium))
+            // Brand label style: Geist Mono, uppercase, +0.06em.
+            Text(title.uppercased())
+                .font(Mak8rBrand.mono(11, weight: .medium))
+                .tracking(11 * 0.06)
                 .foregroundStyle(Theme.muted)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if let add {
                 Button(action: add) {
                     Image(systemName: "plus")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Theme.muted)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
                 .help("Uusi näkymä")
+                .accessibilityLabel("Uusi näkymä")
             }
         }
         .padding(.leading, 8)
-        .padding(.trailing, 6)
-        .padding(.top, 18)
+        .padding(.trailing, 4)
+        .padding(.top, 16)
         .padding(.bottom, 4)
     }
 
@@ -233,7 +242,6 @@ struct SidebarRow: View {
     let selected: Bool
     var muted = false
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -249,19 +257,16 @@ struct SidebarRow: View {
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
-                        .font(Mak8rBrand.sans(11, weight: .medium).monospacedDigit())
+                        .font(Mak8rBrand.mono(11, weight: .medium))
+                        .accessibilityLabel("\(count) lukematonta")
                         .foregroundStyle(selected ? Theme.accent : Theme.muted)
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
             .contentShape(Rectangle())
-            .background(
-                selected ? Theme.selected : hovering ? Theme.hover : .clear,
-                in: RoundedRectangle(cornerRadius: Theme.radius)
-            )
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(QuietButtonStyle(selected: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
