@@ -51,6 +51,10 @@
   --mk-dur-fast: 140ms;
   --mk-dur-base: 220ms;
   --mk-dur-slow: 320ms;
+  /* Jousi CSS:ssä (apple-design): kriittisesti vaimennettu, vaste 0.35 s. Kosketeltaville. */
+  --mk-spring: linear(0, 0.0576, 0.1806, 0.3213, 0.4558, 0.5736, 0.6717, 0.7507, 0.8127, 0.8606, 0.897, 0.9243, 0.9447, 0.9598, 0.9709, 0.979, 0.9849, 0.9892, 0.9923, 0.9945, 0.9961, 0.9972, 0.998, 0.9986, 1);
+  --mk-spring-dur: 515ms;
+  --mk-press-scale: 0.97;
   --mk-shadow-window: 0 30px 60px -30px rgba(40,30,25,.18);
   --mk-shadow-pop: 0 18px 50px rgba(40,30,20,.18);
   --mk-bg: #FFFFFF;
@@ -61,7 +65,7 @@
   --mk-faint: #8C8C88;
   --mk-line: #E4E4E2;
   --mk-line-strong: #B4B8BE;
-  --mk-success: #1E8E3E;
+  --mk-success: #1A7F37;
   --mk-warning: #A15C07;
   --mk-danger: #B3261E;
   --mk-on-ink: #FFFFFF;

@@ -132,7 +132,7 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
   user-select: none; -webkit-user-select: none;
   transition: transform var(--mk-dur-fast) var(--mk-ease), background-color var(--mk-dur-fast) var(--mk-ease);
 }
-.peek .bar button:active { transform: scale(0.97); background: var(--mk-alt); color: var(--ink); }
+.peek .bar button:active { transform: scale(var(--mk-press-scale)); background: var(--mk-alt); color: var(--ink); }
 .peek .bar kbd { font: inherit; }
 .peek h6 { font-size: var(--mk-text-body); font-weight: 600; letter-spacing: var(--mk-tracking-body); margin: var(--mk-space-4) 0 var(--mk-space-3); line-height: 1.3; }
 .peek .who { display: flex; align-items: center; gap: var(--mk-space-2); color: var(--muted); margin-bottom: var(--mk-space-4); }
