@@ -5,8 +5,15 @@ import UniformTypeIdentifiers
 /// Shows the composer as a bottom-right card, a minimized bar, or a side peek.
 struct ComposeHost: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ZStack(alignment: .bottomTrailing) { content }
+            .animation(reduceMotion ? .easeOut(duration: 0.14) : Mak8rBrand.Motion.springSheet, value: app.composeDock.current?.draft.id)
+            .animation(reduceMotion ? nil : Mak8rBrand.Motion.springSheet, value: app.composeDock.mode)
+    }
+
+    @ViewBuilder private var content: some View {
         let dock = app.composeDock
         if let session = dock.current {
             Group {
@@ -14,9 +21,10 @@ struct ComposeHost: View {
                 case .card:
                     ComposeView(session: session)
                         .frame(width: 520, height: 540)
-                        .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
-                        .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
+                        .background(Theme.background, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.lg))
+                        .clipShape(RoundedRectangle(cornerRadius: Mak8rBrand.Radius.lg))
+                        .overlay(RoundedRectangle(cornerRadius: Mak8rBrand.Radius.lg).stroke(Theme.line))
+                        .popShadow()
                         .padding(16)
                 case .minimized:
                     MinimizedCompose(session: session)
@@ -32,7 +40,7 @@ struct ComposeHost: View {
                 }
             }
             .id(session.draft.id)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(Theme.slide(.bottom, reduceMotion: reduceMotion))
         }
     }
 }
@@ -51,12 +59,12 @@ private struct MinimizedCompose: View {
             IconButton(symbol: "chevron.up", help: "Palauta") { app.composeDock.mode = .card }
             IconButton(symbol: "xmark", help: "Sulje (tallentuu luonnokseksi)") { app.composeDock.dismiss() }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
         .frame(width: 320, height: 40)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
-        .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md).stroke(Theme.line))
+        .popShadow()
         .contentShape(Rectangle())
         .onTapGesture { app.composeDock.mode = .card }
     }
@@ -98,8 +106,8 @@ struct ComposeView: View {
             TextEditor(text: $session.draft.body, selection: $bodySelection)
                 .font(Theme.body)
                 .scrollContentBackground(.hidden)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .focused($focus, equals: .body)
             if !draft.attachments.isEmpty {
                 attachmentChips
@@ -244,21 +252,22 @@ struct ComposeView: View {
                             Image(systemName: "xmark.circle.fill")
                         }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityLabel("Poista liite \(attachment.filename)")
                     }
                     .font(Theme.meta)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
                     .background(Theme.selected, in: RoundedRectangle(cornerRadius: Theme.radius))
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Button {
                 if app.settings.app.warnMissingAttachment, AttachmentReminder.shouldWarn(draft) {
                     confirmMissingAttachment = true

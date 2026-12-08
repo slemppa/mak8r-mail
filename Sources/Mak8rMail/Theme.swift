@@ -32,6 +32,57 @@ enum Theme {
     static let mono = Mak8rBrand.mono(14)
     #endif
     static let radius: CGFloat = Mak8rBrand.Radius.sm
+
+    /// The brand spring, or nil (no motion) when Reduce Motion is on: a keyboard toggle then just switches.
+    static func spring(_ reduceMotion: Bool, _ animation: Animation = Mak8rBrand.Motion.spring) -> Animation? {
+        reduceMotion ? nil : animation
+    }
+
+    /// Slide from an edge, or a plain cross-fade under Reduce Motion.
+    static func slide(_ edge: Edge, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
+}
+
+extension View {
+    /// `shadow.pop` from the tokens (0 18px 50px rgba(40,30,20,.18)), for floating cards only.
+    func popShadow() -> some View {
+        shadow(color: Color(red: 40 / 255, green: 30 / 255, blue: 20 / 255).opacity(0.18), radius: 25, y: 18)
+    }
+}
+
+/// Borderless row or icon control: hover wash, and a stronger wash the moment it is pressed,
+/// so the press is felt on mouse-down rather than on release.
+struct QuietButtonStyle: ButtonStyle {
+    var selected = false
+    var radius: CGFloat = Theme.radius
+
+    func makeBody(configuration: Configuration) -> some View {
+        QuietButtonBody(configuration: configuration, selected: selected, radius: radius)
+    }
+}
+
+private struct QuietButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let selected: Bool
+    let radius: CGFloat
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .background(fill, in: RoundedRectangle(cornerRadius: radius))
+            .onHover { hovering = $0 }
+    }
+
+    private var fill: Color {
+        if configuration.isPressed { return Mak8rBrand.ink.opacity(0.12) }
+        if selected { return Theme.selected }
+        return hovering ? Theme.hover : .clear
+    }
+}
+
+extension ButtonStyle where Self == QuietButtonStyle {
+    static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
 
 /// Thin 1 px rule in the theme's line colour.

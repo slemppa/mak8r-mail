@@ -5,6 +5,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var app
     let store: MailStore
     @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Own layout rather than NavigationSplitView: macOS 26 draws that sidebar as a floating
@@ -26,7 +27,7 @@ struct MainView: View {
         .toolbar(removing: .sidebarToggle)
         .overlay(alignment: .bottomTrailing) { ComposeHost() }
         .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in
-            withAnimation(.easeOut(duration: 0.15)) { sidebarVisible.toggle() }
+            withAnimation(Theme.spring(reduceMotion)) { sidebarVisible.toggle() }
         }
         .overlay(alignment: .top) {
             if store.isOffline {
@@ -38,7 +39,7 @@ struct MainView: View {
                     .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.radius))
                     .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
                     .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(Theme.slide(.top, reduceMotion: reduceMotion))
             }
         }
         .overlay(alignment: .bottom) {
@@ -52,27 +53,29 @@ struct MainView: View {
                             .foregroundStyle(Theme.accent)
                     }
                     .font(Theme.body)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.radius))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .background(Theme.background, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md))
+                    .overlay(RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md).stroke(Theme.line))
+                    .popShadow()
+                    .transition(Theme.slide(.bottom, reduceMotion: reduceMotion))
                 }
                 if let toast = store.toast {
                     Text(toast)
                         .font(Theme.body)
                         .foregroundStyle(Theme.background)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        .background(Theme.text, in: RoundedRectangle(cornerRadius: Theme.radius))
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .background(Theme.text, in: RoundedRectangle(cornerRadius: Mak8rBrand.Radius.md))
+                        .popShadow()
+                        .transition(Theme.slide(.bottom, reduceMotion: reduceMotion))
                 }
             }
-            .padding(.bottom, 20)
+            .padding(.bottom, 24)
         }
-        .animation(.easeOut(duration: 0.2), value: app.pendingSends.items.map(\.id))
-        .animation(.easeOut(duration: 0.2), value: store.toast)
-        .animation(.easeOut(duration: 0.2), value: store.isOffline)
+        .animation(toastMotion, value: app.pendingSends.items.map(\.id))
+        .animation(toastMotion, value: store.toast)
+        .animation(toastMotion, value: store.isOffline)
         .task(id: store.toast) {
             guard store.toast != nil else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -81,6 +84,14 @@ struct MainView: View {
         .onChange(of: store.needsSignIn) { _, needs in
             if needs { app.handleExpiredActive() }
         }
+        .onChange(of: store.toast) { _, toast in
+            if let toast { AccessibilityNotification.Announcement(toast).post() }
+        }
+    }
+
+    /// Status chips arrive on the brand spring; under Reduce Motion they only fade.
+    private var toastMotion: Animation {
+        reduceMotion ? .easeOut(duration: 0.14) : Mak8rBrand.Motion.spring
     }
 }
 

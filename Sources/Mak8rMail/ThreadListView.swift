@@ -7,6 +7,7 @@ struct ThreadListView: View {
     let store: MailStore
     @AppStorage("peekFraction") private var peekFraction = 0.55
     @State private var openFilterID: MailFilter.ID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -24,10 +25,10 @@ struct ThreadListView: View {
                     PeekView(store: store, width: peekWidth(total: geo.size.width)) { newWidth in
                         peekFraction = min(0.85, max(0.35, newWidth / geo.size.width))
                     }
-                    .transition(.move(edge: .trailing))
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                 }
             }
-            .animation(.easeOut(duration: 0.18), value: store.isPeekOpen)
+            .animation(reduceMotion ? .easeOut(duration: 0.14) : Mak8rBrand.Motion.springSheet, value: store.isPeekOpen)
         }
     }
 
@@ -42,17 +43,17 @@ struct ThreadListView: View {
             } else {
                 if store.searchQuery == nil {
                     AddFilterMenu(store: store, openID: $openFilterID)
-                        .frame(width: 26, height: 26)
+                        .frame(width: 28, height: 28)
                 }
                 if store.isLoading {
-                    ProgressView().controlSize(.small).frame(width: 26, height: 26)
+                    ProgressView().controlSize(.small).frame(width: 28, height: 28)
                 } else {
                     IconButton(symbol: "arrow.clockwise", help: "Päivitä (⌘R)") { await app.refreshNow() }
                 }
             }
         }
         .padding(.leading, 24)
-        .padding(.trailing, 14)
+        .padding(.trailing, 12)
         .frame(height: 44)
     }
 
@@ -113,7 +114,11 @@ struct ThreadListView: View {
                     if store.isLoading {
                         ProgressView()
                     } else {
-                        ContentUnavailableView("Ei viestejä", systemImage: "tray")
+                        if let query = store.searchQuery {
+                            ContentUnavailableView("Ei hakutuloksia", systemImage: "magnifyingglass", description: Text("Haulla ”\(query)” ei löytynyt viestejä."))
+                        } else {
+                            ContentUnavailableView("Ei viestejä", systemImage: "tray")
+                        }
                     }
                 }
             }
@@ -218,19 +223,22 @@ struct IconButton: View {
     let help: String
     var tint: Color? = nil
     let action: @MainActor () async -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button { Task { await action() } } label: {
             Image(systemName: symbol)
                 .font(.system(size: 13))
                 .foregroundStyle(tint ?? Theme.muted)
-                .frame(width: 26, height: 26)
-                .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(.quiet)
         .help(help)
+        .accessibilityLabel(Self.label(help))
+    }
+
+    /// "Arkistoi (e)" → "Arkistoi": the shortcut belongs in the tooltip, not in what VoiceOver reads.
+    static func label(_ help: String) -> String {
+        help.split(separator: " (").first.map(String.init) ?? help
     }
 }
