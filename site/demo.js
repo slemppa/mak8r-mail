@@ -26,14 +26,18 @@
 
   function render() {
     list.innerHTML = "";
-    const title = document.createElement("h3");
+    const title = document.createElement("div");
+    title.className = "title";
+    title.setAttribute("role", "presentation");
     title.textContent = "Inbox";
     list.append(title);
     let group = null;
     mails.forEach((m, i) => {
       if (m.group !== group) {
         group = m.group;
-        const h = document.createElement("h5");
+        const h = document.createElement("div");
+        h.className = "group";
+        h.setAttribute("role", "presentation");
         h.textContent = group;
         list.append(h);
       }
