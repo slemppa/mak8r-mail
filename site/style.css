@@ -210,6 +210,15 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
   .features { grid-template-columns: 1fr; padding-top: var(--mk-space-7); }
   .privacy { padding-top: var(--mk-space-7); }
 }
+/* Kosketuslaitteella demoa ohjataan napauttamalla ja pyyhkäisemällä, joten näppäinvihje on turha. */
+@media (hover: none) and (pointer: coarse) {
+  .hint { display: none; }
+}
+/* Korkea kontrasti: vahvemmat viivat ja tekstit. */
+@media (prefers-contrast: more) {
+  :root { --line: var(--mk-line-strong); --muted: var(--mk-ink); }
+  .window, .peek { box-shadow: none; }
+}
 /* Vähennetty liike: paneeli ei liu'u vaan häivytetään paikalleen. */
 @media (prefers-reduced-motion: reduce) {
   .peek { transform: none; opacity: 0; transition: opacity var(--mk-dur-fast) ease, visibility 0s var(--mk-dur-fast); }
