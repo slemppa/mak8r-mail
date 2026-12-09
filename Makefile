@@ -6,9 +6,8 @@ CLIENT_ID := $(shell [ -f $(SECRETS) ] && sed -n 's/^GOOGLE_CLIENT_ID *= *//p' $
 CLIENT_SECRET := $(shell [ -f $(SECRETS) ] && sed -n 's/^GOOGLE_CLIENT_SECRET *= *//p' $(SECRETS))
 # A stable identity keeps the Keychain sign-in valid across rebuilds; ad-hoc signatures change every build.
 SIGN_IDENTITY ?= $(shell security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)
-# Julkaisukäännös (scripts/release-dmg.sh) antaa näihin universal-arkkitehtuurin ja aikaleiman.
+# scripts/release-dmg.sh antaa tähän universal-arkkitehtuurin. Ad hoc -allekirjoitus: SIGN_IDENTITY=
 SWIFT_FLAGS ?=
-CODESIGN_FLAGS ?=
 
 .PHONY: test app run install clean icon ios dmg
 
@@ -27,7 +26,7 @@ app:
 	plutil -lint "$(APP)/Contents/Info.plist"
 	@if [ -n "$(SIGN_IDENTITY)" ]; then \
 		echo "Allekirjoitetaan: $(SIGN_IDENTITY)"; \
-		codesign --force --options runtime $(CODESIGN_FLAGS) --sign "$(SIGN_IDENTITY)" "$(APP)"; \
+		codesign --force --options runtime --sign "$(SIGN_IDENTITY)" "$(APP)"; \
 	else \
 		echo "Varoitus: ei Apple Development -varmennetta, allekirjoitetaan ad hoc (kirjautuminen katoaa joka käännöksessä)"; \
 		codesign --force --sign - "$(APP)"; \
@@ -41,7 +40,7 @@ install: app
 	cp -R "$(APP)" "/Applications/$(APP_NAME).app"
 	@echo "Asennettu: /Applications/$(APP_NAME).app"
 
-# Ladattava DMG suoraa jakelua varten: ks. README, kohta Julkaisu.
+# Levykuva omaan käyttöön (ei notarisoitu, ei jakeluun): ks. README, kohta Rakenna itse.
 dmg:
 	scripts/release-dmg.sh
 
