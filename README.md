@@ -51,6 +51,57 @@ Koodia voi muokata Xcodessa: `open Package.swift`.
 Sovellus allekirjoitetaan vain paikallisesti, joten macOS saattaa uuden
 käännöksen jälkeen kysyä kerran lupaa Keychainin käyttöön. Valitse *Always Allow*.
 
+## Julkaisu (ladattava DMG)
+
+Mac-versio jaetaan suorana latauksena sivulta mail.mak8r.fi. `make dmg`
+(`scripts/release-dmg.sh`) kääntää universal-version (Apple Silicon + Intel),
+allekirjoittaa sen, tekee DMG:n ja notarisoi sen, kun kaikki tarvittava on paikallaan.
+Ilman Developer ID -varmennetta tai notarisointiprofiilia skripti tekee DMG:n vain
+omaan kokeiluun ja kertoo lopuksi, mitä puuttuu. Applelle ei lähetetä mitään
+ilman profiilia.
+
+### Kerran ennen ensimmäistä julkaisua
+
+1. **Developer ID Application -varmenne.** Vaatii Apple Developer Programin.
+   Xcode → Settings → Accounts → Manage Certificates → + → *Developer ID Application*.
+   Tarkista: `security find-identity -v -p codesigning` näyttää rivin
+   `Developer ID Application: …`.
+2. **Notarisointiprofiili Avainnippuun.** Luo ensin appleid.apple.comissa
+   sovelluskohtainen salasana ja aja sitten:
+
+   ```sh
+   xcrun notarytool store-credentials mak8r-notary --apple-id <Apple ID> --team-id <Team ID>
+   ```
+
+   Komento kysyy salasanan itse ja tallentaa sen Avainnippuun. Tunnuksia ei
+   kirjoiteta repoon eikä skriptiin.
+3. **Google-kirjautuminen muille käyttäjille.** `Config/Secrets.xcconfig`
+   upotetaan sovellukseen. Google Cloudin OAuth-näkymä pitää siirtää
+   *Testing*-tilasta tuotantoon. Gmailin rajatut oikeudet vaativat Googlen
+   tarkastuksen. Testing-tilassa kirjautua voivat vain listatut testikäyttäjät,
+   ja kirjautuminen vanhenee viikossa.
+
+### Jokainen julkaisu
+
+1. Nosta `CFBundleShortVersionString` ja `CFBundleVersion` tiedostossa
+   `Resources/Info.plist.template` ja commitoi.
+2. `make test`
+3. `NOTARY_PROFILE=mak8r-notary make dmg`. Lopputulos tallentuu tiedostoon
+   `build/Mak8rMail-<versio>.dmg` ja sen tarkistussumma tiedostoon `.sha256`. Kopio
+   tallentuu myös latauslinkin nimellä `build/Mak8rMail.dmg`. Skripti tarkistaa
+   lopuksi `spctl`:llä, että Gatekeeper hyväksyy DMG:n.
+4. Kokeile toisella käyttäjätilillä tai koneella: avaa DMG, raahaa sovellus
+   Ohjelmiin, käynnistä ja kirjaudu.
+5. Julkaise tiedosto osoitteeseen `https://mail.mak8r.fi/download/Mak8rMail.dmg`.
+   Sivun painike osoittaa aina tähän osoitteeseen, joten vain tiedoston sijainti vaihtuu:
+   - pieni DMG (nyt noin 3 MiB, sivuston tiedostoraja 25 MiB): kopioi se
+     tiedostoksi `site/download/Mak8rMail.dmg`, tai
+   - tiedosto muualla, esimerkiksi GitHub Releasesissa: lisää `site/vercel.json`iin
+     uudelleenohjaus `/download/Mak8rMail.dmg` → tiedoston osoite.
+6. Vaihda tiedostossa `site/index.html` `data-download="soon"` arvoon
+   `data-download="live"`. Silloin "Tulossa pian" -merkin tilalle tulee
+   *Lataa Macille* -painike. Julkaise sivu.
+
 ## iPhone
 
 Sama logiikka (`MailCore`) ja sovellusmalli (`AppModel`) kuin Macissa; iPhonella on oma
