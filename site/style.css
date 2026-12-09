@@ -62,16 +62,8 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
   max-width: 34em; margin: 0 0 var(--mk-space-6); text-wrap: pretty;
 }
 .cta { display: flex; align-items: baseline; gap: var(--mk-space-3) var(--mk-space-5); flex-wrap: wrap; }
-.soon {
-  display: inline-flex; align-items: center; gap: var(--mk-space-3);
-  background: var(--mk-ink); color: var(--mk-on-ink);
-  font-weight: 500; font-size: var(--mk-text-callout); letter-spacing: var(--mk-tracking-callout);
-  padding: var(--mk-space-3) var(--mk-space-5); min-height: 48px; border-radius: var(--mk-radius-pill);
-}
-/* Latauspainike näkyy vasta, kun <html data-download="live">; siihen asti vain ei-klikattava "Tulossa pian". */
-[data-download="soon"] .download, [data-download="live"] .soon { display: none; }
-.download { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--mk-space-1); }
-.download small { color: var(--muted); font-size: var(--mk-text-caption); padding-inline: var(--mk-space-5); }
+.source { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--mk-space-1); }
+.source small { color: var(--muted); font-size: var(--mk-text-caption); padding-inline: var(--mk-space-5); }
 .get {
   display: inline-flex; align-items: center;
   background: var(--mk-ink); color: var(--mk-on-ink);
@@ -82,7 +74,6 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 }
 .get:active { transform: scale(var(--mk-press-scale)); opacity: 0.82; }
 @media (prefers-reduced-motion: reduce) { .get:active { transform: none; } }
-.soon .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--terra); }
 .cta .ask { font-size: var(--mk-text-callout); letter-spacing: var(--mk-tracking-callout); }
 
 /* Demo window */
@@ -174,6 +165,15 @@ a:focus-visible, button:focus-visible, .row:focus-visible {
 .keys li kbd + kbd { margin-left: calc(-1 * var(--mk-space-2)); }
 
 /* Privacy */
+.build { padding-block: var(--mk-space-8) 0; }
+.build h2 { color: var(--ink); font-size: var(--mk-text-title2); line-height: var(--mk-leading-title2); font-weight: 600; letter-spacing: var(--mk-tracking-title2); margin: 0 0 var(--mk-space-5); }
+.build p { max-width: 36em; margin: 0 0 var(--mk-space-5); text-wrap: pretty; }
+.build pre {
+  margin: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+  background: var(--mk-alt); border: 1px solid var(--line); border-radius: var(--mk-radius-md);
+  padding: var(--mk-space-4) var(--mk-space-5);
+  font: 400 var(--mk-text-caption)/1.7 var(--mk-font-mono); color: var(--ink);
+}
 .privacy { padding-block: var(--mk-space-8) var(--mk-space-5); }
 .privacy p { max-width: 36em; margin: 0; text-wrap: pretty; }
 

@@ -1,7 +1,5 @@
 <!doctype html>
-<!-- Lataus: data-download="soon" näyttää "Tulossa pian", "live" näyttää Lataa Macille -painikkeen.
-     Latauksen osoite on painikkeen href (/download/Mak8rMail.dmg). Ks. README, kohta Julkaisu. -->
-<html lang="fi" data-mk-product="mail" data-download="soon">
+<html lang="fi" data-mk-product="mail">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -30,10 +28,9 @@
     <h1>Rauhallinen sähköposti Macille.</h1>
     <p class="lead">Mak8r Mail on natiivi Mac-sovellus Gmailille. Saapuneet viestit yhdellä silmäyksellä, viesti aukeaa sivuun, ja kaiken voi tehdä näppäimistöltä.</p>
     <div class="cta">
-      <span class="soon"><span class="dot"></span>Tulossa pian macOS:lle</span>
-      <span class="download">
-        <a class="get" href="/download/Mak8rMail.dmg" download>Lataa Macille</a>
-        <small>macOS 26 tai uudempi</small>
+      <span class="source">
+        <a class="get" href="https://github.com/slemppa/mak8r-mail">Lähdekoodi GitHubissa</a>
+        <small><a href="#rakenna">Rakenna itse</a> · macOS 26 ja Xcode 26</small>
       </span>
       <span class="ask">Kysy lisää: <a href="mailto:sami@mak8r.fi">sami@mak8r.fi</a></span>
     </div>
@@ -96,6 +93,15 @@
       <li><kbd>#</kbd> Roskakoriin</li>
       <li><kbd>⌘Z</kbd> Kumoa</li>
     </ul>
+  </section>
+
+  <section class="wrap build" id="rakenna">
+    <h2>Rakenna itse</h2>
+    <p>Mak8r Mail jaetaan lähdekoodina: käännät sen itse ja kirjaudut omalla Google Cloud -asiakkaallasi. Tarvitset macOS 26:n ja Xcode 26:n tai uudemman (Swift 6.2). Gmail API -asiakkaan luonti on ohjeistettu <a href="https://github.com/slemppa/mak8r-mail#rakenna-itse">READMEssä</a>.</p>
+    <pre><code>git clone https://github.com/slemppa/mak8r-mail.git
+cd mak8r-mail
+cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig  # oma client ID ja secret
+make install</code></pre>
   </section>
 
   <section class="wrap privacy">
