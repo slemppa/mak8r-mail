@@ -4,8 +4,8 @@ Päivämäärä: 2026-09-24 · Tila: hyväksytty keskustelussa
 
 ## Tavoite
 
-Sami käyttää sovellusta kahdella Gmail-tilillä (`sami@mak8r.fi` ja
-`sami.kiias@gmail.com`). Yksi tili näkyy kerrallaan, ja tiliä vaihdetaan
+Alex käyttää sovellusta kahdella Gmail-tilillä (`sami@mak8r.fi` ja
+`user@example.com`). Yksi tili näkyy kerrallaan, ja tiliä vaihdetaan
 sivupalkin ylälaidan tilivalikosta (kuten Notion Mailissa). Molempien tilien uusista
 viesteistä tulee ilmoitukset.
 

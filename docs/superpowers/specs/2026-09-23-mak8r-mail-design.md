@@ -7,7 +7,7 @@ Tila: Hyväksytty keskustelussa, odottaa speksin katselmointia
 
 Notion Mail lopetti toimintansa 22.9.2026. Tavoitteena on korvata se omalla,
 yhtä yksinkertaisella sähköpostisovelluksella, joka on tehty vain yhdelle
-käyttäjälle (Sami, Gmail-tili `sami.kiias@gmail.com`).
+käyttäjälle (Alex, Gmail-tili `user@example.com`).
 
 **Käyttäjän sanomat tärkeimmät asiat:**
 - Selkeä ja rauhallinen käyttöliittymä
@@ -24,7 +24,7 @@ käyttäjälle (Sami, Gmail-tili `sami.kiias@gmail.com`).
 - Sovelluksessa on yksi Gmail-tili.
 - Tekoälyominaisuuksia ei tarvita.
 
-**Onnistumisen kriteeri:** Sami käyttää sovellusta päivittäin Gmailin
+**Onnistumisen kriteeri:** Alex käyttää sovellusta päivittäin Gmailin
 web-käyttöliittymän sijaan. Tavalliset toimet, eli postilaatikon läpikäynti,
 arkistointi, vastaaminen, haku ja liitteet, onnistuvat näppäimistöltä
 ilman viiveitä, jotka turhauttavat.

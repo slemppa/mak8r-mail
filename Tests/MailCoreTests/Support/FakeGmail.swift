@@ -5,7 +5,7 @@ import Synchronization
 /// In-memory Gmail: queries map to ordered thread ids; operations are recorded as strings.
 final class FakeGmail: GmailAPI {
     struct State {
-        var me = "sami.kiias@gmail.com"
+        var me = "user@example.com"
         var lists: [String: [String]] = [:]
         var threads: [String: MailThread] = [:]
         var calls: [String] = []
@@ -31,7 +31,7 @@ final class FakeGmail: GmailAPI {
     func addThread(_ id: String, labels: Set<String> = [GmailLabel.inbox], subject: String? = nil, in queries: [String] = ["in:inbox"]) -> MailThread {
         let message = Message(
             id: "\(id)-m", threadID: id, from: MailAddress(name: "Lähettäjä \(id)", email: "\(id)@example.fi"),
-            replyTo: [], to: [MailAddress(name: nil, email: "sami.kiias@gmail.com")], cc: [],
+            replyTo: [], to: [MailAddress(name: nil, email: "user@example.com")], cc: [],
             date: Date(timeIntervalSince1970: 1_700_000_000), subject: subject ?? "Aihe \(id)", snippet: "…",
             textBody: "Viesti \(id)", htmlBody: nil, attachments: [], labelIDs: labels,
             messageIDHeader: "<\(id)@example.fi>", references: nil

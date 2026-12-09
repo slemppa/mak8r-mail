@@ -46,7 +46,7 @@ final class FakeContacts: ContactsAPI {
 
     func book(_ url: URL? = nil) -> ContactBook {
         let now = self.now
-        return ContactBook(me: "sami.kiias@gmail.com", api: api, fileURL: url, now: { now })
+        return ContactBook(me: "user@example.com", api: api, fileURL: url, now: { now })
     }
 
     func addr(_ name: String?, _ email: String) -> MailAddress { MailAddress(name: name, email: email) }
@@ -73,12 +73,12 @@ final class FakeContacts: ContactsAPI {
 
     @Test func frequentAndRecentRankFirstAndMeAndExcludedAreLeftOut() async {
         api.addSent("m1", [addr("Anna Old", "anna.old@x.fi")], daysAgo: 200, now: now)
-        api.addSent("m2", [addr("Anna New", "anna.new@x.fi"), addr("Sami", "sami.kiias@gmail.com")], daysAgo: 1, now: now)
+        api.addSent("m2", [addr("Anna New", "anna.new@x.fi"), addr("Alex", "user@example.com")], daysAgo: 1, now: now)
         api.addSent("m3", [addr("Anna New", "anna.new@x.fi")], daysAgo: 0, now: now)
         let book = book()
         await book.refresh()
         #expect(book.suggestions(for: "anna").map(\.email) == ["anna.new@x.fi", "anna.old@x.fi"])
-        #expect(book.suggestions(for: "sami").isEmpty)
+        #expect(book.suggestions(for: "alex").isEmpty)
         #expect(book.suggestions(for: "anna", excluding: ["ANNA.NEW@x.fi"]).map(\.email) == ["anna.old@x.fi"])
     }
 
@@ -131,7 +131,7 @@ final class FakeContacts: ContactsAPI {
         let url = makeTempDir().appendingPathComponent("contacts.json")
         api.addSent("m1", [addr("Matti", "matti@x.fi")], now: now)
         await book(url).refresh()
-        let reopened = ContactBook(me: "sami.kiias@gmail.com", api: nil, fileURL: url)
+        let reopened = ContactBook(me: "user@example.com", api: nil, fileURL: url)
         #expect(reopened.suggestions(for: "matti") == [addr("Matti", "matti@x.fi")])
     }
 }

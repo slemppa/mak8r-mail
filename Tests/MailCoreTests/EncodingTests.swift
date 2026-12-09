@@ -62,8 +62,8 @@ import Testing
 
 @Suite struct HTMLTextTests {
     @Test func stripsTagsAndDecodesEntities() {
-        let text = HTMLText.plainText(fromHTML: "<p>Hei&nbsp;<b>Sami</b></p><br>Moi &amp; kiitos &#228;")
-        #expect(text.contains("Hei Sami"))
+        let text = HTMLText.plainText(fromHTML: "<p>Hei&nbsp;<b>Alex</b></p><br>Moi &amp; kiitos &#228;")
+        #expect(text.contains("Hei Alex"))
         #expect(text.contains("Moi & kiitos ä"))
         #expect(!text.contains("<"))
     }

@@ -98,7 +98,7 @@ import WebKit
 
     @Test func showsMeInsteadOfOwnAddress() {
         var m = message("1", text: "x")
-        m.from = MailAddress(name: "Sami", email: "Me@x.fi")
+        m.from = MailAddress(name: "Alex", email: "Me@x.fi")
         let html = ThreadHTML.document(for: MailThread(id: "t", messages: [m]), me: "me@x.fi")
         #expect(html.contains(">Minä<"))
     }

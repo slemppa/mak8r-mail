@@ -3,17 +3,17 @@ import Testing
 @testable import MailCore
 
 @Suite struct SignatureInserterTests {
-    let long = Signature(name: "Pitkä", text: "Sami Kiias\nMak8r Oy")
+    let long = Signature(name: "Pitkä", text: "Alex Example\nMak8r Oy")
     let short = Signature(name: "Lyhyt", text: "-S")
 
     @Test func swapsUntouchedSignature() {
-        let body = "Hei!\n\n-- \nSami Kiias\nMak8r Oy\n\nPe 1.9.2026 klo 9.00 Matti kirjoitti:\n> moi"
+        let body = "Hei!\n\n-- \nAlex Example\nMak8r Oy\n\nPe 1.9.2026 klo 9.00 Matti kirjoitti:\n> moi"
         let out = SignatureInserter.replace(long, with: short, in: body, insertionPoint: nil)
         #expect(out == "Hei!\n\n-- \n-S\n\nPe 1.9.2026 klo 9.00 Matti kirjoitti:\n> moi")
     }
 
     @Test func removingSignatureDropsBlockAndItsLeadingBlankLines() {
-        let body = "Hei!\n\n-- \nSami Kiias\nMak8r Oy"
+        let body = "Hei!\n\n-- \nAlex Example\nMak8r Oy"
         #expect(SignatureInserter.replace(long, with: nil, in: body, insertionPoint: nil) == "Hei!")
     }
 
@@ -42,8 +42,8 @@ import Testing
     }
 
     @Test func signatureFollowedByTypedTextCountsAsEdited() {
-        let body = "Hei!\n\n-- \n-Sami"
+        let body = "Hei!\n\n-- \n-Alex"
         let out = SignatureInserter.replace(short, with: long, in: body, insertionPoint: nil)
-        #expect(out == "Hei!\n\n-- \n-Sami\n\n-- \nSami Kiias\nMak8r Oy")
+        #expect(out == "Hei!\n\n-- \n-Alex\n\n-- \nAlex Example\nMak8r Oy")
     }
 }

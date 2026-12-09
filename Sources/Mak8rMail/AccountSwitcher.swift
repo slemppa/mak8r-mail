@@ -37,7 +37,7 @@ struct AccountSwitcher: View {
 }
 
 enum AccountName {
-    /// "sami.kiias@gmail.com" → "Sami Kiias"
+    /// "alex.example@example.com" → "Alex Example"
     static func display(_ email: String) -> String {
         let local = email.split(separator: "@").first.map(String.init) ?? email
         return local.split(whereSeparator: { $0 == "." || $0 == "_" || $0 == "-" }).map { $0.capitalized }.joined(separator: " ")

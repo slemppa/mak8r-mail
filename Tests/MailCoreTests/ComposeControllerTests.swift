@@ -30,12 +30,12 @@ import Testing
         let draft = Draft(to: "Matti <matti@x.fi>", subject: "Re: Hei", body: "Moi", threadID: "t1",
                           inReplyTo: "<m1@x.fi>", references: "<m1@x.fi>")
         try drafts.save(draft)
-        try await controller().send(draft, from: "sami.kiias@gmail.com")
+        try await controller().send(draft, from: "user@example.com")
         let sent = try #require(api.state.withLock { $0.sent.first })
         #expect(sent.1 == "t1")
         let raw = String(decoding: sent.0, as: UTF8.self)
         #expect(raw.contains("To: \"Matti\" <matti@x.fi>"))
-        #expect(raw.contains("From: sami.kiias@gmail.com"))
+        #expect(raw.contains("From: user@example.com"))
         #expect(raw.contains("In-Reply-To: <m1@x.fi>"))
         #expect(drafts.all().isEmpty)
     }

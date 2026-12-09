@@ -7,7 +7,7 @@
    "labelIds": [
     "INBOX"
    ],
-   "snippet": "Hei Sami, sopisiko torstai?",
+   "snippet": "Hei Alex, sopisiko torstai?",
    "internalDate": "1758612000000",
    "payload": {
     "partId": "",
@@ -20,7 +20,7 @@
      },
      {
       "name": "To",
-      "value": "sami.kiias@gmail.com"
+      "value": "user@example.com"
      },
      {
       "name": "Subject",
@@ -41,7 +41,7 @@
     ],
     "body": {
      "size": 30,
-     "data": "SGVpIFNhbWksCnNvcGlzaWtvIHRvcnN0YWkga2xvIDE0PwoKTWF0dGk"
+     "data": "SGVpIEFsZXgsCnNvcGlzaWtvIHRvcnN0YWkga2xvIDE0PwoKTWF0dGk"
     }
    }
   },
@@ -66,7 +66,7 @@
      },
      {
       "name": "To",
-      "value": "sami.kiias@gmail.com, matti@example.fi"
+      "value": "user@example.com, matti@example.fi"
      },
      {
       "name": "Cc",

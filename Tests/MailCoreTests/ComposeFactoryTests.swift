@@ -8,7 +8,7 @@ import Testing
     func sampleMessage(
         from: MailAddress = MailAddress(name: "Matti", email: "matti@example.fi"),
         replyTo: [MailAddress] = [],
-        to: [MailAddress] = [MailAddress(name: "Sami", email: "Sami.Kiias@gmail.com"), MailAddress(name: "Liisa", email: "liisa@example.fi")],
+        to: [MailAddress] = [MailAddress(name: "Alex", email: "User@Example.com"), MailAddress(name: "Liisa", email: "liisa@example.fi")],
         cc: [MailAddress] = [MailAddress(name: nil, email: "pekka@example.fi"), MailAddress(name: nil, email: "LIISA@example.fi")],
         subject: String = "Tapaaminen",
         text: String? = "Rivi 1\n\nRivi 3",
@@ -32,7 +32,7 @@ import Testing
 
     @Test func replyAddressesSenderAndQuotes() {
         let m = sampleMessage()
-        let d = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
+        let d = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: false, timeZone: helsinki)
         #expect(d.to == "Matti <matti@example.fi>")
         #expect(d.cc.isEmpty)
         #expect(d.subject == "Re: Tapaaminen")
@@ -62,7 +62,7 @@ import Testing
 
     @Test func replyPrefersReplyTo() {
         let m = sampleMessage(replyTo: [MailAddress(name: nil, email: "work@example.fi")])
-        let d = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
+        let d = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: false, timeZone: helsinki)
         #expect(d.to == "work@example.fi")
     }
 
@@ -74,7 +74,7 @@ import Testing
 
     @Test func replyAllExcludesSelfCaseInsensitive() {
         let m = sampleMessage()
-        let d = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: true, timeZone: helsinki)
+        let d = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: true, timeZone: helsinki)
         let to = AddressParser.parseList(d.to).map { $0.email.lowercased() }
         let cc = AddressParser.parseList(d.cc).map { $0.email.lowercased() }
         #expect(to == ["matti@example.fi", "liisa@example.fi"])
@@ -82,16 +82,16 @@ import Testing
     }
 
     @Test func replyToOwnMessageGoesToOriginalRecipients() {
-        let m = sampleMessage(from: MailAddress(name: "Sami", email: "sami.kiias@gmail.com"),
+        let m = sampleMessage(from: MailAddress(name: "Alex", email: "user@example.com"),
                               to: [MailAddress(name: nil, email: "matti@example.fi")], cc: [])
-        let d = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
+        let d = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: false, timeZone: helsinki)
         #expect(d.to == "matti@example.fi")
     }
 
     @Test func replyQuotesHtmlOnlyMessage() {
-        let m = sampleMessage(text: nil, html: "<p>Hei <b>Sami</b></p><p>Moi</p>")
+        let m = sampleMessage(text: nil, html: "<p>Hei <b>Alex</b></p><p>Moi</p>")
         let d = ComposeFactory.reply(to: m, in: thread(m), me: "x@y.fi", all: false, timeZone: helsinki)
-        #expect(d.body.hasSuffix("> Hei Sami\n> Moi"))
+        #expect(d.body.hasSuffix("> Hei Alex\n> Moi"))
     }
 
     @Test func forwardCarriesAttachmentsAndHeader() {
@@ -123,8 +123,8 @@ import Testing
     @Test func replySignatureGoesAboveQuote() {
         let sig = Signature(name: "Lyhyt", text: "-S")
         let m = sampleMessage()
-        let plain = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, timeZone: helsinki)
-        let signed = ComposeFactory.reply(to: m, in: thread(m), me: "sami.kiias@gmail.com", all: false, signature: sig, timeZone: helsinki)
+        let plain = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: false, timeZone: helsinki)
+        let signed = ComposeFactory.reply(to: m, in: thread(m), me: "user@example.com", all: false, signature: sig, timeZone: helsinki)
         #expect(signed.body == "\n\n-- \n-S" + plain.body)
         #expect(signed.signatureID == sig.id)
     }

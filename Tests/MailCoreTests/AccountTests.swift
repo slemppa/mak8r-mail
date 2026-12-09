@@ -6,12 +6,12 @@ import Testing
     @Test func addActivatesAndIgnoresDuplicates() {
         var list = AccountList()
         let first = list.add("sami@mak8r.fi")
-        let second = list.add("sami.kiias@gmail.com")
+        let second = list.add("user@example.com")
         #expect(first && second)
-        #expect(list.active == "sami.kiias@gmail.com")
+        #expect(list.active == "user@example.com")
         let duplicate = list.add("SAMI@mak8r.fi")
         #expect(!duplicate)
-        #expect(list.emails == ["sami@mak8r.fi", "sami.kiias@gmail.com"])
+        #expect(list.emails == ["sami@mak8r.fi", "user@example.com"])
         #expect(list.active == "sami@mak8r.fi") // re-adding an existing account switches to it
     }
 

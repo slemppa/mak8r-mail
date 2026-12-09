@@ -41,7 +41,7 @@ import Testing
         let store = makeStore()
         store.app.undoSendSeconds = 20
         store.app.remoteImages = .always
-        let sig = Signature(name: "Lyhyt", text: "Sami")
+        let sig = Signature(name: "Lyhyt", text: "Alex")
         store.updateAccount("Sami@Mak8r.fi") { $0.signatures = [sig]; $0.defaultForNew = sig.id }
         let reloaded = makeStore()
         #expect(reloaded.app.undoSendSeconds == 20)

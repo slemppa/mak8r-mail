@@ -19,7 +19,7 @@ import Testing
     @Test func startLoadsInboxAndCounts() async {
         api.update { $0.inboxUnread = 4; $0.estimates["is:starred"] = 2 }
         let store = await makeStore()
-        #expect(store.me == "sami.kiias@gmail.com")
+        #expect(store.me == "user@example.com")
         #expect(store.activeViewID == store.views.first?.id)
         #expect(ids(store) == ["a", "b", "c"])
         #expect(store.unreadCounts[store.views[0].id] == 4)
@@ -407,7 +407,7 @@ import Testing
         #expect(store.me == nil)
         api.update { $0.offline = false }
         await store.refresh()
-        #expect(store.me == "sami.kiias@gmail.com")
+        #expect(store.me == "user@example.com")
     }
 
     // MARK: - Side peek: highlight vs open

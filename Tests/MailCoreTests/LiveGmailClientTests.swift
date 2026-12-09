@@ -56,7 +56,7 @@ final class FakeTokens: AccessTokenProvider {
     @Test func threadSummaryRequestsMetadataHeaders() async throws {
         let fixture = try Fixture.data("thread_metadata")
         let transport = StubTransport { _ in (200, fixture) }
-        let summary = try await client(transport).threadSummary(id: "t1", me: "sami.kiias@gmail.com")
+        let summary = try await client(transport).threadSummary(id: "t1", me: "user@example.com")
         #expect(summary.id == "t1")
         let q = query(transport.requests[0])
         #expect(transport.requests[0].url?.path == "/gmail/v1/users/me/threads/t1")

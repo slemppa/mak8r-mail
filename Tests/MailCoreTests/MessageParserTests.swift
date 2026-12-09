@@ -47,7 +47,7 @@ import Testing
         #expect(first.messageIDHeader == "<m1@example.fi>")
         #expect(first.date == Date(timeIntervalSince1970: 1_758_612_000))
         let second = thread.messages[1]
-        #expect(second.to.map(\.email) == ["sami.kiias@gmail.com", "matti@example.fi"])
+        #expect(second.to.map(\.email) == ["user@example.com", "matti@example.fi"])
         #expect(second.cc == [MailAddress(name: "Pekka", email: "pekka@example.fi")])
         #expect(second.replyTo.map(\.email) == ["liisa.work@example.fi"])
         #expect(second.references == "<m1@example.fi>")
@@ -70,7 +70,7 @@ import Testing
     }
 
     @Test func summaryFromMetadata() throws {
-        let s = MessageParser.summary(try Fixture.thread("thread_metadata"), me: "sami.kiias@gmail.com")
+        let s = MessageParser.summary(try Fixture.thread("thread_metadata"), me: "user@example.com")
         #expect(s.id == "t1")
         #expect(s.subject == "Tapaaminen")
         #expect(s.isUnread)
@@ -86,7 +86,7 @@ import Testing
     @Test func summaryOnlyFromMeShowsMina() throws {
         var dto = try Fixture.thread("thread_metadata")
         dto.messages?.removeFirst()
-        let s = MessageParser.summary(dto, me: "sami.kiias@gmail.com")
+        let s = MessageParser.summary(dto, me: "user@example.com")
         #expect(s.sender == "Minä")
     }
 }

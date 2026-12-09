@@ -3,7 +3,7 @@ import Testing
 @testable import MailCore
 
 @Suite struct MessageBuilderTests {
-    let me = MailAddress(name: "Sami", email: "sami.kiias@gmail.com")
+    let me = MailAddress(name: "Alex", email: "user@example.com")
 
     func message(subject: String = "Hei", body: String = "Moi!\nToinen rivi", attachments: [OutgoingAttachment] = []) -> OutgoingMessage {
         OutgoingMessage(
@@ -29,7 +29,7 @@ import Testing
     @Test func writesHeaders() {
         let raw = text(MessageBuilder.build(message()))
         let headers = headerBlock(raw)
-        #expect(headers.contains("From: \"Sami\" <sami.kiias@gmail.com>"))
+        #expect(headers.contains("From: \"Alex\" <user@example.com>"))
         #expect(headers.contains("To: \"Matti\" <matti@example.fi>"))
         #expect(headers.contains("Cc: pekka@example.fi"))
         #expect(headers.contains("Bcc: salainen@example.fi"))
