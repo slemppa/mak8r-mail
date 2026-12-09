@@ -8,37 +8,73 @@ tai tietokantaa: posti luetaan ja käsitellään suoraan Gmail API:n kautta.
 - Gmail-tyyliset pikanäppäimet
 - Etäkuvat ja seurantapikselit estetty oletuksena
 
-Vaatii macOS 26:n ja Xcode 27:n (Swift 6).
+Mak8r Mail jaetaan lähdekoodina: jokainen kääntää sen itse ja kirjautuu omalla
+Google Cloud -asiakkaallaan. Valmista allekirjoitettua latausta ei ole.
 
-## Käyttöönotto
+## Rakenna itse
 
-### 1. Google Cloud (kerran, noin 10 min)
+Vaatimukset: macOS 26 ja Xcode 26 tai uudempi (Swift 6.2). Lisäksi tarvitaan
+Google-tili ja oma Google Cloud -projekti, jossa Gmail API on päällä.
+Applen maksullista kehittäjäjäsenyyttä ei tarvita.
+
+### 1. Lähdekoodi
+
+```sh
+git clone https://github.com/slemppa/mak8r-mail.git
+cd mak8r-mail
+```
+
+### 2. Oma Google Cloud OAuth -asiakas (kerran, noin 10 min)
+
+Sovellus puhuu suoraan Gmail API:n kanssa sinun omilla OAuth-tunnuksillasi.
 
 1. Avaa [Google Cloud Console](https://console.cloud.google.com/) ja luo uusi
    projekti, esimerkiksi `mak8r-mail`.
 2. **APIs & Services → Library** → hae *Gmail API* → **Enable**.
 3. **Google Auth Platform** (OAuth consent screen):
-   - **Branding**: sovelluksen nimi `Mak8r Mail` ja oma sähköpostisi.
-   - **Audience**: tyyppi *External*. Paina **Publish app**, jolloin tila on
-     *In production*. Testing-tilassa kirjautuminen vanhenee 7 päivän välein.
+   - **Branding**: sovelluksen nimi, esimerkiksi `Mak8r Mail`, ja oma sähköpostisi.
+   - **Audience**: tyyppi *External*, julkaisutila *Testing*. Lisää kohtaan
+     **Test users** se Gmail-osoite, jolla kirjaudut. Testing-tilassa vain
+     listatut testikäyttäjät voivat kirjautua, eikä Googlen tarkastusta tarvita.
    - **Data access**: lisää scope `https://www.googleapis.com/auth/gmail.modify`.
 4. **Clients → Create client** → tyyppi **Desktop app** → luo. Kopioi client ID
-   ja client secret talteen.
+   ja client secret.
 
-Koska sovellusta ei ole lähetetty Googlen tarkastettavaksi, ensimmäisellä
-kirjautumisella näkyy varoitus vahvistamattomasta sovelluksesta. Valitse
-*Advanced → Go to Mak8r Mail (unsafe)*. Tämä tehdään vain kerran.
+Kirjautuessa Google varoittaa vahvistamattomasta sovelluksesta. Tämä on oma
+asiakkaasi, joten valitse *Continue*. Testing-tilassa Google vanhentaa
+kirjautumisen 7 päivän välein, ja sovellus pyytää silloin kirjautumaan uudelleen.
 
-### 2. Tunnukset
+### 3. Tunnukset tiedostoon
 
 ```sh
 cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig
 ```
 
-Täytä tiedostoon `GOOGLE_CLIENT_ID` ja `GOOGLE_CLIENT_SECRET`. Tiedosto on
-`.gitignore`-listalla.
+Täytä tiedostoon `Config/Secrets.xcconfig`:
 
-### 3. Käännös ja asennus
+```
+GOOGLE_CLIENT_ID = <client ID, päättyy .apps.googleusercontent.com>
+GOOGLE_CLIENT_SECRET = <client secret, alkaa GOCSPX->
+```
+
+Muut rivit koskevat vain iPhonea. Tiedosto on `.gitignore`-listalla, eikä
+sitä viedä gitiin. Tunnukset upotetaan käännöksessä vain omaan
+`Info.plist`iisi.
+
+### 4. Allekirjoitus
+
+Valitse toinen:
+
+- **Apple Development -varmenne (suositus).** Ilmainen Apple ID riittää.
+  Xcode → Settings → Accounts → lisää Apple ID → Manage Certificates → + →
+  *Apple Development*. `make` löytää varmenteen itse. Koska allekirjoitus
+  pysyy samana käännöksestä toiseen, Avainnippu muistaa kirjautumisen.
+- **Ad hoc -allekirjoitus**, ilman Apple ID:tä: lisää komentoihin
+  `SIGN_IDENTITY=`, esimerkiksi `make install SIGN_IDENTITY=`. Sovellus
+  toimii omalla koneella, mutta macOS kysyy jokaisen uuden käännöksen jälkeen
+  lupaa Avainnipun käyttöön, ja joskus kirjautuminen pitää tehdä uudelleen.
+
+### 5. Käännös ja asennus
 
 ```sh
 make test      # ajaa testit
@@ -46,61 +82,12 @@ make run       # kokoaa build/Mak8r Mail.app ja käynnistää sen
 make install   # asentaa /Applications/Mak8r Mail.app
 ```
 
-Koodia voi muokata Xcodessa: `open Package.swift`.
+Kun macOS kysyy lupaa Avainnipun käyttöön, valitse *Always Allow*. Koodia voi
+muokata Xcodessa: `open Package.swift`.
 
-Sovellus allekirjoitetaan vain paikallisesti, joten macOS saattaa uuden
-käännöksen jälkeen kysyä kerran lupaa Keychainin käyttöön. Valitse *Always Allow*.
-
-## Julkaisu (ladattava DMG)
-
-Mac-versio jaetaan suorana latauksena sivulta mail.mak8r.fi. `make dmg`
-(`scripts/release-dmg.sh`) kääntää universal-version (Apple Silicon + Intel),
-allekirjoittaa sen, tekee DMG:n ja notarisoi sen, kun kaikki tarvittava on paikallaan.
-Ilman Developer ID -varmennetta tai notarisointiprofiilia skripti tekee DMG:n vain
-omaan kokeiluun ja kertoo lopuksi, mitä puuttuu. Applelle ei lähetetä mitään
-ilman profiilia.
-
-### Kerran ennen ensimmäistä julkaisua
-
-1. **Developer ID Application -varmenne.** Vaatii Apple Developer Programin.
-   Xcode → Settings → Accounts → Manage Certificates → + → *Developer ID Application*.
-   Tarkista: `security find-identity -v -p codesigning` näyttää rivin
-   `Developer ID Application: …`.
-2. **Notarisointiprofiili Avainnippuun.** Luo ensin appleid.apple.comissa
-   sovelluskohtainen salasana ja aja sitten:
-
-   ```sh
-   xcrun notarytool store-credentials mak8r-notary --apple-id <Apple ID> --team-id <Team ID>
-   ```
-
-   Komento kysyy salasanan itse ja tallentaa sen Avainnippuun. Tunnuksia ei
-   kirjoiteta repoon eikä skriptiin.
-3. **Google-kirjautuminen muille käyttäjille.** `Config/Secrets.xcconfig`
-   upotetaan sovellukseen. Google Cloudin OAuth-näkymä pitää siirtää
-   *Testing*-tilasta tuotantoon. Gmailin rajatut oikeudet vaativat Googlen
-   tarkastuksen. Testing-tilassa kirjautua voivat vain listatut testikäyttäjät,
-   ja kirjautuminen vanhenee viikossa.
-
-### Jokainen julkaisu
-
-1. Nosta `CFBundleShortVersionString` ja `CFBundleVersion` tiedostossa
-   `Resources/Info.plist.template` ja commitoi.
-2. `make test`
-3. `NOTARY_PROFILE=mak8r-notary make dmg`. Lopputulos tallentuu tiedostoon
-   `build/Mak8rMail-<versio>.dmg` ja sen tarkistussumma tiedostoon `.sha256`. Kopio
-   tallentuu myös latauslinkin nimellä `build/Mak8rMail.dmg`. Skripti tarkistaa
-   lopuksi `spctl`:llä, että Gatekeeper hyväksyy DMG:n.
-4. Kokeile toisella käyttäjätilillä tai koneella: avaa DMG, raahaa sovellus
-   Ohjelmiin, käynnistä ja kirjaudu.
-5. Julkaise tiedosto osoitteeseen `https://mail.mak8r.fi/download/Mak8rMail.dmg`.
-   Sivun painike osoittaa aina tähän osoitteeseen, joten vain tiedoston sijainti vaihtuu:
-   - pieni DMG (nyt noin 3 MiB, sivuston tiedostoraja 25 MiB): kopioi se
-     tiedostoksi `site/download/Mak8rMail.dmg`, tai
-   - tiedosto muualla, esimerkiksi GitHub Releasesissa: lisää `site/vercel.json`iin
-     uudelleenohjaus `/download/Mak8rMail.dmg` → tiedoston osoite.
-6. Vaihda tiedostossa `site/index.html` `data-download="soon"` arvoon
-   `data-download="live"`. Silloin "Tulossa pian" -merkin tilalle tulee
-   *Lataa Macille* -painike. Julkaise sivu.
+`make dmg` tekee lisäksi levykuvan `build/Mak8rMail-<versio>.dmg` omaan
+käyttöön, esimerkiksi toiselle omalle Macille siirtämistä varten. Se
+allekirjoitetaan samalla varmenteella, eikä sitä ole tarkoitettu jakeluun.
 
 ## iPhone
 
